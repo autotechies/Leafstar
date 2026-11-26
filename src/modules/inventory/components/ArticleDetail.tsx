@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Trash2, Undo2, Users, TrendingUp } from "lucide-react";
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Plus, RotateCcw, Trash2, Undo2, Users, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { ColorPickerField } from "@/components/ui/ColorPickerField";
 import { Banner } from "@/components/ui/Feedback";
 import { Select, Switch, TextInput, Textarea } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -72,6 +73,7 @@ export function ArticleDetail({
   const [stateError, setStateError] = useState<string | null>(null);
 
   const vis = visibilityOf(article);
+  const canPublish = article.colours.length > 0 && article.colours.every((c) => c.photos.length > 0);
   const sizes = [...new Map(article.colours.flatMap((c) => c.variants).map((v) => [v.size, v.sizeOrder] as const)).entries()].sort((a, b) => a[1] - b[1]).map(([s]) => s);
   const missingSizes = SIZE_OPTIONS.filter((s) => !sizes.includes(s));
   const allPhotos = article.colours.flatMap((c) => c.photos);
@@ -113,7 +115,7 @@ export function ArticleDetail({
                 <SmartImage photo={article.cover} sizes="96px" priority />
               </button>
             ) : null}
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <p className="type-caption text-gold-text">{article.code}</p>
               <h1 className="type-h2">{article.name}</h1>
               <p className="type-small text-fg-muted">
@@ -134,13 +136,6 @@ export function ArticleDetail({
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setEditing(true)}>Edit details</Button>
             {article.isActive ? (
-              article.isPublic ? (
-                <Button variant="secondary" loading={busy} icon={<EyeOff aria-hidden="true" className="size-icon-sm" />} onClick={() => void change("hide", "Hidden from the website.")}>Hide from website</Button>
-              ) : (
-                <Button loading={busy} icon={<Eye aria-hidden="true" className="size-icon-sm" />} onClick={() => void change("publish", "Published. Buyers see it once it has stock.")}>Publish</Button>
-              )
-            ) : null}
-            {article.isActive ? (
               <Button variant="ghost" loading={busy} icon={<Archive aria-hidden="true" className="size-icon-sm" />} onClick={() => void change("archive", "Archived. It is hidden everywhere but its history is kept.")}>Archive</Button>
             ) : (
               <Button loading={busy} icon={<RotateCcw aria-hidden="true" className="size-icon-sm" />} onClick={() => void change("restore", "Restored. It stays hidden until you publish it.")}>Restore</Button>
@@ -150,10 +145,49 @@ export function ArticleDetail({
         </div>
         {stateError ? <Banner tone="danger">{stateError}</Banner> : null}
         {article.description ? <p className="type-body text-fg-muted">{article.description}</p> : null}
+        <div className="border-t border-border pt-4">
+          {!article.isActive ? (
+            <Banner tone="info">Archived — hidden from the website. Restore this article above to manage website visibility.</Banner>
+          ) : !article.brandPublic ? (
+            <Banner
+              tone="info"
+              action={
+                <Link href="/admin/settings#brands" className={buttonClasses({ variant: "secondary", size: "sm" })}>
+                  Open Brands
+                </Link>
+              }
+            >
+              {article.brandName} is a private brand in Settings → Brands, so this product stays internal and won&apos;t show on the website.
+            </Banner>
+          ) : (
+            <div className="rounded-md bg-surface-2 p-4">
+              <Switch
+                label="Show on website"
+                description={
+                  !canPublish && !article.isPublic
+                    ? "Add at least one photo for every colour before showing on the website."
+                    : article.isPublic && article.totalPieces === 0
+                      ? "Turned on, but buyers won't see it until stock is added."
+                      : article.isPublic
+                        ? "Buyers can see this product on the website."
+                        : "Hidden from buyers. Only visible inside admin."
+                }
+                checked={article.isPublic}
+                disabled={busy || (!article.isPublic && !canPublish)}
+                onChange={(v) =>
+                  void change(
+                    v ? "publish" : "hide",
+                    v ? "Shown on the website. Buyers see it once it has stock." : "Hidden from the website.",
+                  )
+                }
+              />
+            </div>
+          )}
+        </div>
       </Card>
 
       {product360 ? (
-        <Card className="flex flex-col gap-5">
+        <Card className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-3">
             <div>
               <h2 className="type-h3 flex items-center gap-2">
@@ -345,7 +379,7 @@ export function ArticleDetail({
             <div key={c.id} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="type-h4">{c.name}</h3>
-                <Button size="sm" variant="secondary" onClick={() => setPhotoColour(c)}>Replace photos</Button>
+                <Button size="sm" variant="secondary" onClick={() => setPhotoColour(c)}>Replace photos & videos</Button>
               </div>
               {c.photos.length === 0 ? (
                 <p className="type-small text-danger">No photo yet. This colour keeps the article hidden from the website.</p>
@@ -607,7 +641,7 @@ function DeleteDialog({ article, onClose, onArchive, onDeleted }: { article: Inv
 function EditDialog({ article, brands, onClose, onSaved }: { article: InvArticle; brands: Array<{ id: string; name: string }>; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({
     name: article.name, brandId: article.brandId, style: article.style ?? "", fabric: article.fabric ?? "", pattern: article.pattern ?? "",
-    description: article.description ?? "", moq: String(article.moq), lotSize: article.lotSize ? String(article.lotSize) : "", isFeatured: article.isFeatured,
+    description: article.description ?? "", moq: String(article.moq), lotSize: article.lotSize ? String(article.lotSize) : "",
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -618,7 +652,7 @@ function EditDialog({ article, brands, onClose, onSaved }: { article: InvArticle
     setSaving(true);
     const result = await updateArticleAction({
       code: article.code, articleId: article.id, updatedAt: article.updatedAt, name: f.name, brandId: f.brandId, style: f.style, fabric: f.fabric, pattern: f.pattern,
-      description: f.description, moq: Number(f.moq), lotSize: f.lotSize.trim() === "" ? null : Number(f.lotSize), isFeatured: f.isFeatured,
+      description: f.description, moq: Number(f.moq), lotSize: f.lotSize.trim() === "" ? null : Number(f.lotSize),
     });
     setSaving(false);
     if (!result.ok) return setError(result.error);
@@ -641,17 +675,16 @@ function EditDialog({ article, brands, onClose, onSaved }: { article: InvArticle
       <div className="flex flex-col gap-4">
         <TextInput label="Name" value={f.name} onChange={(e) => set({ name: e.target.value })} />
         <Select label="Brand" value={f.brandId} options={brands.map((b) => ({ value: b.id, label: b.name }))} onChange={(e) => set({ brandId: e.target.value })} />
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <TextInput label="Style" value={f.style} onChange={(e) => set({ style: e.target.value })} />
           <TextInput label="Fabric" value={f.fabric} onChange={(e) => set({ fabric: e.target.value })} />
           <TextInput label="Pattern" value={f.pattern} onChange={(e) => set({ pattern: e.target.value })} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <TextInput label="Minimum order" inputMode="numeric" value={f.moq} onChange={(e) => set({ moq: e.target.value })} />
           <TextInput label="Fixed lot size" inputMode="numeric" value={f.lotSize} onChange={(e) => set({ lotSize: e.target.value })} helper="Empty = any quantity" />
         </div>
         <Textarea label="Description" rows={3} value={f.description} onChange={(e) => set({ description: e.target.value })} />
-        <Switch label="Feature on the home page" checked={f.isFeatured} onChange={(v) => set({ isFeatured: v })} />
         {error ? <Banner tone="danger">{error}</Banner> : null}
       </div>
     </Modal>
@@ -711,15 +744,12 @@ function AddColourDialog({ article, sizes, onClose, onSaved }: { article: InvArt
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <TextInput label="Colour name" value={name} onChange={(e) => setName(e.target.value)} />
-          <TextInput label="3-letter code" value={code} maxLength={3} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <TextInput label="Colour name" placeholder="e.g. Bottle Green" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextInput label="3-letter code" placeholder="BGN" value={code} maxLength={3} onChange={(e) => setCode(e.target.value.toUpperCase())} />
         </div>
-        <div className="flex items-center gap-3">
-          <label htmlFor="add-colour-hex" className="type-small font-semibold">Shade</label>
-          <input id="add-colour-hex" type="color" value={hex} onChange={(e) => setHex(e.target.value.toUpperCase())} className="h-control w-control cursor-pointer rounded-md border border-border-strong bg-surface p-1 focus-ring" />
-        </div>
-        <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
+        <ColorPickerField label="Shade" value={hex} onChange={setHex} presets={COLOUR_PRESETS} />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {sizes.map((s) => (
             <TextInput key={s} label={`${s} pieces`} inputMode="numeric" value={stock[s] ?? ""} placeholder="0" onChange={(e) => setStock((cur) => ({ ...cur, [s]: e.target.value }))} />
           ))}
@@ -749,12 +779,12 @@ function ReplacePhotosDialog({ article, colour, onClose, onSaved }: { article: I
     <Modal
       open
       onClose={onClose}
-      title={`Replace photos: ${colour.name}`}
-      description="The new photos replace all current photos of this colour."
+      title={`Replace photos & videos: ${colour.name}`}
+      description="The new media replaces all current photos and videos of this colour."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={photos.length === 0 || photos.some((p) => p.status !== "done")} onClick={() => void save()}>Replace photos</Button>
+          <Button loading={saving} disabled={photos.length === 0 || photos.some((p) => p.status !== "done")} onClick={() => void save()}>Replace media</Button>
         </>
       }
     >

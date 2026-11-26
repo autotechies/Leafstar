@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ColorPickerField } from "@/components/ui/ColorPickerField";
 import { Banner } from "@/components/ui/Feedback";
 import { Select, Switch, TextInput, Textarea } from "@/components/ui/Field";
 import { SizeChip, SwatchRow } from "@/components/ui/Product";
@@ -40,6 +41,8 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showRestored, setShowRestored] = useState(Boolean(restored));
   const [preview, setPreview] = useState(0);
+  const [focusColourKey, setFocusColourKey] = useState<string | null>(null);
+  const [lastAutoCode, setLastAutoCode] = useState<string | null>(null);
 
   const patch = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
   const dirty = isDirty(draft, today());
@@ -59,10 +62,14 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
 
   const err = (key: string) => problems[key];
   const info = garmentInfo(draft.garment);
+  const selectedBrand = brands.find((b) => b.id === draft.brandId);
+  const brandIsPrivate = Boolean(selectedBrand && !selectedBrand.isPublic);
+  const allHavePhotos = draft.colours.length > 0 && draft.colours.every((c) => c.photos.some((p) => p.status === "done"));
 
   async function autoCode() {
-    const result = await nextArticleCodeAction(draft.garment);
+    const result = await nextArticleCodeAction(draft.garment, draft.brandId);
     if (result.ok) {
+      setLastAutoCode(result.code);
       patch({ code: result.code });
       setProblems((p) => ({ ...p, "article.code": "" }));
     } else setProblems((p) => ({ ...p, "article.code": result.error }));
@@ -80,14 +87,21 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
   }
 
   function addColour(base?: { name: string; code: string; hex: string }) {
-    const colour: ColourDraft = { key: crypto.randomUUID(), name: base?.name ?? "", code: base?.code ?? "", hex: base?.hex ?? DEFAULT_COLOUR_HEX, photos: [], stock: {} };
+    const key = crypto.randomUUID();
+    const colour: ColourDraft = { key, name: base?.name ?? "", code: base?.code ?? "", hex: base?.hex ?? DEFAULT_COLOUR_HEX, photos: [], stock: {} };
     patch({ colours: [...draft.colours, colour] });
+    if (!base) setFocusColourKey(key);
   }
   const updateColour = (key: string, change: Partial<ColourDraft> | ((c: ColourDraft) => Partial<ColourDraft>)) =>
     setDraft((d) => ({ ...d, colours: d.colours.map((c) => (c.key === key ? { ...c, ...(typeof change === "function" ? change(c) : change) } : c)) }));
 
   async function save() {
-    const found = wholeDraftProblems(draft);
+    const normalized: Draft = {
+      ...draft,
+      isPublic: !brandIsPrivate && allHavePhotos && draft.isPublic,
+      featured: false,
+    };
+    const found = wholeDraftProblems(normalized);
     setProblems(found);
     if (Object.keys(found).length > 0) {
       setSaveError(`Check the form: ${Object.values(found)[0]}`);
@@ -95,7 +109,7 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
     }
     setSaving(true);
     setSaveError(null);
-    const result = await createArticleAction(toInput(draft));
+    const result = await createArticleAction(toInput(normalized));
     setSaving(false);
     if (!result.ok) {
       setSaveError(result.error);
@@ -124,7 +138,6 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
   const previewIndex = Math.min(preview, Math.max(0, draft.colours.length - 1));
   const previewPhoto = livePhotos[previewIndex];
   const styles = draft.garment === "Pant" ? PANT_STYLES : SHIRT_STYLES;
-  const allHavePhotos = draft.colours.length > 0 && draft.colours.every((c) => c.photos.some((p) => p.status === "done"));
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row">
@@ -176,42 +189,71 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
               <h2 className="type-h3">Article</h2>
               <div className="grid gap-4 md:grid-cols-2">
                 <Select
+                  label="Brand"
+                  required
+                  value={draft.brandId}
+                  placeholder="Choose…"
+                  options={brands.map((b) => ({ value: b.id, label: `${b.name} (${b.code})` }))}
+                  error={err("article.brandId")}
+                  helper={
+                    brandIsPrivate
+                      ? `${selectedBrand?.name} is a private brand — its products stay hidden from the website.`
+                      : brands.length === 0
+                        ? "Add a brand in Settings first"
+                        : undefined
+                  }
+                  onChange={(e) => {
+                    const nextBrand = brands.find((b) => b.id === e.target.value);
+                    const wasAuto = Boolean(lastAutoCode && draft.code === lastAutoCode);
+                    if (wasAuto) setLastAutoCode(null);
+                    patch({
+                      brandId: e.target.value,
+                      ...(wasAuto ? { code: "" } : {}),
+                      ...(nextBrand && !nextBrand.isPublic ? { isPublic: false, featured: false } : {}),
+                    });
+                  }}
+                />
+                <Select
                   label="Type"
                   required
                   value={draft.garment}
                   placeholder="Choose…"
                   options={GARMENTS.map((g) => ({ value: g.value, label: g.label }))}
                   error={err("article.garment")}
-                  onChange={(e) => patch({ garment: e.target.value, style: "", code: draft.code && !draft.code.startsWith(`LS-${garmentInfo(e.target.value)?.typeCode}-`) ? "" : draft.code })}
+                  onChange={(e) => {
+                    const nextType = garmentInfo(e.target.value)?.typeCode;
+                    const wasAuto = Boolean(lastAutoCode && draft.code === lastAutoCode);
+                    const wrongType = Boolean(draft.code && nextType && !draft.code.includes(`-${nextType}-`));
+                    if (wasAuto || wrongType) setLastAutoCode(null);
+                    patch({ garment: e.target.value, style: "", ...(wasAuto || wrongType ? { code: "" } : {}) });
+                  }}
                 />
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
                 <div className="flex items-start gap-2">
                   <TextInput
                     label="Article code"
                     required
                     value={draft.code}
-                    placeholder={info ? `LS-${info.typeCode}-0101` : "LS-SH-0101"}
+                    placeholder={`${selectedBrand?.code ?? "BR"}-${info?.typeCode ?? "SH"}-0001`}
                     onChange={(e) => patch({ code: e.target.value.toUpperCase() })}
                     error={err("article.code")}
-                    helper="Printed on stock and bills"
-                    className="flex-1"
+                    helper="Unique per brand — printed on stock and bills"
+                    className="min-w-0 flex-1"
                   />
-                  <Button variant="secondary" className="mt-6" disabled={!info} onClick={() => void autoCode()} icon={<Sparkles aria-hidden="true" className="size-icon-sm" />}>
+                  <Button
+                    variant="secondary"
+                    className="mt-6"
+                    disabled={!info || !selectedBrand}
+                    onClick={() => void autoCode()}
+                    icon={<Sparkles aria-hidden="true" className="size-icon-sm" />}
+                  >
                     Auto
                   </Button>
                 </div>
+                <TextInput label="Article name" required value={draft.name} onChange={(e) => patch({ name: e.target.value })} error={err("article.name")} placeholder="Check Shirt" />
               </div>
-              <TextInput label="Article name" required value={draft.name} onChange={(e) => patch({ name: e.target.value })} error={err("article.name")} placeholder="Check Shirt" />
               <div className="grid gap-4 md:grid-cols-2">
-                <Select
-                  label="Brand"
-                  required
-                  value={draft.brandId}
-                  placeholder="Choose…"
-                  options={brands.map((b) => ({ value: b.id, label: b.name }))}
-                  error={err("article.brandId")}
-                  helper={brands.length === 0 ? "Add a brand in Settings first" : undefined}
-                  onChange={(e) => patch({ brandId: e.target.value })}
-                />
                 <Select label="Style" value={draft.style} placeholder="Optional" options={styles.map((s) => ({ value: s, label: s }))} onChange={(e) => patch({ style: e.target.value })} />
                 <Select label="Fabric" value={draft.fabric} placeholder="Optional" options={FABRICS.map((s) => ({ value: s, label: s }))} onChange={(e) => patch({ fabric: e.target.value })} />
                 <Select label="Pattern" value={draft.pattern} placeholder="Optional" options={PATTERNS.map((s) => ({ value: s, label: s }))} onChange={(e) => patch({ pattern: e.target.value })} />
@@ -226,7 +268,6 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
                 />
               </div>
               <Textarea label="Description" rows={3} value={draft.description} onChange={(e) => patch({ description: e.target.value })} helper="Shown on the website. Only facts about the garment." />
-              <Switch label="Feature on the home page" checked={draft.featured} onChange={(v) => patch({ featured: v })} />
             </div>
           ) : null}
 
@@ -255,7 +296,7 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
 
               <div className="flex flex-col gap-3">
                 <h2 className="type-h3">Colours</h2>
-                <p className="type-small text-fg-muted">Tap a common colour to add it, or add your own. The 3-letter code goes into stock codes (for example LS-SH-0101-NVY-M).</p>
+                <p className="type-small text-fg-muted">Tap a common colour to add it, or add your own. The 3-letter code goes into stock codes (for example {draft.code || `${selectedBrand?.code ?? "BR"}-${info?.typeCode ?? "SH"}-0001`}-NVY-M).</p>
                 <div className="flex flex-wrap gap-2">
                   {COLOUR_PRESETS.filter((p) => !draft.colours.some((c) => c.code.toUpperCase() === p.code)).map((p) => (
                     <button key={p.code} type="button" onClick={() => addColour(p)} className="inline-flex h-control-sm items-center gap-2 rounded-full border border-border px-3 type-small hover:bg-surface-2 focus-ring">
@@ -271,19 +312,49 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
                 {err("colours") ? <p role="alert" className="type-small text-danger">{err("colours")}</p> : null}
                 <div className="flex flex-col gap-3">
                   {draft.colours.map((c, i) => (
-                    <div key={c.key} className="grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-2 lg:grid-cols-4">
-                      <TextInput label="Colour name" value={c.name} onChange={(e) => updateColour(c.key, { name: e.target.value })} error={err(`colours.${i}.name`)} />
-                      <TextInput label="Code" value={c.code} maxLength={3} onChange={(e) => updateColour(c.key, { code: e.target.value.toUpperCase() })} error={err(`colours.${i}.code`)} />
-                      <div className="flex flex-col gap-1">
-                        <label htmlFor={`hex-${c.key}`} className="type-small font-semibold">Shade</label>
-                        <div className="flex items-center gap-2">
-                          <input id={`hex-${c.key}`} type="color" value={c.hex} onChange={(e) => updateColour(c.key, { hex: e.target.value.toUpperCase() })} className="h-control w-control cursor-pointer rounded-md border border-border-strong bg-surface p-1 focus-ring" />
-                          <span className="type-caption text-fg-muted">{c.hex}</span>
+                    <div key={c.key} className="flex flex-col gap-3 rounded-md border border-border p-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <TextInput
+                            label="Colour name"
+                            placeholder="e.g. Bottle Green"
+                            autoFocus={focusColourKey === c.key}
+                            value={c.name}
+                            onChange={(e) => {
+                              if (focusColourKey === c.key) setFocusColourKey(null);
+                              updateColour(c.key, { name: e.target.value });
+                            }}
+                            error={err(`colours.${i}.name`)}
+                          />
+                        </div>
+                        <div className="w-24 shrink-0">
+                          <TextInput
+                            label="Code"
+                            placeholder="BGN"
+                            value={c.code}
+                            maxLength={3}
+                            onChange={(e) => updateColour(c.key, { code: e.target.value.toUpperCase() })}
+                            error={err(`colours.${i}.code`)}
+                          />
+                        </div>
+                        <div className="shrink-0 pt-6">
+                          <Button
+                            variant="ghost"
+                            iconOnly
+                            aria-label={`Remove ${c.name || "colour"}`}
+                            icon={<Trash2 aria-hidden="true" className="size-icon text-danger" />}
+                            onClick={() => patch({ colours: draft.colours.filter((x) => x.key !== c.key) })}
+                          />
                         </div>
                       </div>
-                      <Button variant="ghost" iconOnly aria-label={`Remove ${c.name || "colour"}`} className="md:mt-6" onClick={() => patch({ colours: draft.colours.filter((x) => x.key !== c.key) })}>
-                        <Trash2 aria-hidden="true" className="size-icon" />
-                      </Button>
+                      <div className="min-w-0">
+                        <ColorPickerField
+                          label="Shade (tap swatch to pick colour or enter hex)"
+                          value={c.hex}
+                          onChange={(hex) => updateColour(c.key, { hex })}
+                          error={err(`colours.${i}.hex`)}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -386,13 +457,27 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
                   </div>
                 ))}
               </dl>
-              <Switch
-                label="Show on the website now"
-                description={allHavePhotos ? "Buyers can see it as soon as it has stock." : "Needs a photo for every colour. You can publish later from Inventory."}
-                checked={draft.isPublic && allHavePhotos}
-                disabled={!allHavePhotos}
-                onChange={(v) => patch({ isPublic: v })}
-              />
+              {brandIsPrivate ? (
+                <Banner tone="info">
+                  {selectedBrand?.name} is a private brand in Settings → Brands, so this product stays internal and won&apos;t show on the website.
+                </Banner>
+              ) : (
+                <div className="rounded-md bg-surface-2 p-4">
+                  <Switch
+                    label="Show on website"
+                    description={
+                      !allHavePhotos
+                        ? "Needs a photo for every colour. You can publish later from Inventory."
+                        : totalPieces(draft) === 0
+                          ? "Turned on, but buyers won't see it until stock is added."
+                          : "Buyers can see it on the website as soon as it is saved."
+                    }
+                    checked={draft.isPublic && allHavePhotos}
+                    disabled={!allHavePhotos}
+                    onChange={(v) => patch({ isPublic: v, featured: false })}
+                  />
+                </div>
+              )}
               {saveError ? <Banner tone="danger">{saveError}</Banner> : null}
             </div>
           ) : null}
@@ -425,7 +510,7 @@ export default function NewArticleForm({ brands }: { brands: AddStockData["brand
           {draft.colours.length > 0 ? (
             <SwatchRow colours={draft.colours.map((c) => ({ name: c.name || "Colour", hex: c.hex }))} selectedIndex={previewIndex} onSelect={setPreview} />
           ) : null}
-          <p className="type-caption text-gold-text">{draft.code || "LS-SH-0000"}</p>
+          <p className="type-caption text-gold-text">{draft.code || `${selectedBrand?.code ?? "BR"}-${info?.typeCode ?? "SH"}-0000`}</p>
           <p className="type-h4">{draft.name || "Article name"}</p>
           <div className="flex flex-wrap gap-1">
             {draft.sizes.map((s) => (

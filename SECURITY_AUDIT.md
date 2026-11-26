@@ -1,6 +1,6 @@
 # Leaf Star — security review (Step 12)
 
-Scope: the code in this repository, the Supabase schema (migrations 001–011) and the build settings.
+Scope: the code in this repository, the Supabase schema (`schema.sql` and migrations `003`–`017`, with `017` currently in the working tree) and the build settings.
 Method: reading the code, searching it for the patterns that usually go wrong, and writing tests that fail if a rule breaks.
 **Not covered:** your real Supabase and Vercel projects (settings there are yours to check, see "What you must do"), and a hands-on penetration test by a person. This is a careful review, not a guarantee.
 
@@ -58,3 +58,9 @@ Fix: `supabase/011_security.sql` removes those rights, grants read-only again, a
 - Server re-decodes every upload with sharp (format allow-list, pixel limit, 5 MB cap, 8 MB request cap), re-encodes to JPEG (EXIF stripped).
 - Stored in private bucket `chat-images` (no public/anon policy); 30-day purge in the daily maintenance job; removed on "Forget me".
 - Photo requests rate-limited to 6 per 10 minutes per IP. Suggestions are filtered to real catalogue codes, so the model cannot invent links.
+
+## Post-Step-12 & recent security additions (`013`–`017`, `dcc8b20`, `46539ca`)
+- **Auth & session hardening (`dcc8b20`):** `POST /auth/signout` performs a global Supabase sign-out, expires Supabase auth/session cookies, and sets `Clear-Site-Data: "cache", "storage"` and `Cache-Control: no-store`. `src/proxy.ts` and `next.config.ts` enforce `no-store` across `/admin/*` to prevent back/forward cache exposure after logout. Second-step TOTP (`aal2`) and inactive/non-staff states route to `/admin/login/verify` and `/admin/no-access`.
+- **Database functions (`013`, `015`–`017`):** `delete_article` (`013`) checks `is_admin()` and a transaction-local `leafstar.ledger_purge` guard inside `ledger_guard()`. `briefing_counts` (`015`) is `security invoker`. `save_customer_ai_profile` and `bulk_upsert_buyers` (`016`) check `is_admin()` and revoke `public`/`anon` execute. `017_article_videos.sql` (working tree) keeps `create_article_full`, `add_colour`, and `set_colour_photos` gated by `is_admin()` with `anon` revoked.
+- **Video uploads (`017`, working tree):** `/api/uploads/sign` requires `isSameOrigin()`, `apiStaff()`, and `rateLimitAllow`, enforces a 100 MB cap and MIME allow-list (`video/mp4`, `video/webm`, `video/quicktime`), and verifies `image_uploads.uploaded_by` ownership when attaching to an existing poster folder.
+- **Test-tooling log hygiene (`46539ca`):** removed clear-text credential logging in `scripts/local-supabase.mjs`.

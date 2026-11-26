@@ -27,12 +27,11 @@ You need access to the GitHub repository first (the owner invites you, see Part 
 ```powershell
 git clone https://github.com/techie-29/Leafstar.git
 cd Leafstar
-git checkout feat/chatbot-leaf-star
 npm ci
 ```
 `npm ci` installs the exact packages the project was tested with. It takes a few minutes. You should end with no red errors.
 
-> The latest finished work is on the branch `feat/chatbot-leaf-star`. Ask the owner whether it has been merged into `main`; if it has, use `main` instead.
+> Work from `main` (earlier feature branches have been merged into `main`).
 
 ### 3. Choose how you will run it
 
@@ -43,7 +42,7 @@ npm ci
 ### 4. Prepare the database (Option A: once per new Supabase project)
 1. In your Supabase project open **SQL Editor**.
 2. Run these files **one at a time, in this order**, each in full. Each must finish with no error before you run the next:
-   `supabase/schema.sql`, then every numbered file in `supabase/` in order: `003_hardening.sql`, `004_step2.sql`, `005_image_system.sql` … up to `015_owner_assistant.sql`.
+   `supabase/schema.sql`, then every numbered file in `supabase/` in order: `003_hardening.sql`, `004_step2.sql`, `005_image_system.sql` … up to `016_customer_intelligence.sql` (and `017_article_videos.sql` once merged).
    The exact list and what each does is in [`MANUAL_SETUP.md`](MANUAL_SETUP.md) section A. (Open each file in VS Code, copy everything, paste into the SQL Editor, press Run.)
 3. In Supabase → **Authentication → Providers → Email**: turn **sign-ups OFF**, set minimum password length to **12**.
 4. Create your admin login: Authentication → Users → **Add user** (email and a long password, tick "auto confirm").
@@ -97,8 +96,10 @@ Work on a **new branch** (`git checkout -b my-change`), commit small, and open a
 - **`npm run build` fails on a Windows PC with `Cannot read properties of null (reading 'useState')`**, while it passes on the test server. Not yet explained. Try, in the same PowerShell window: `$env:NODE_ENV="production"; npm run build`, and delete the `.next` folder first. If it still fails, tell the owner.
 - **The footer shows no Facebook link or "Since" year, and saving Business details fails**: migration `014_footer_details.sql` has not been run in that Supabase project.
 - **The assistant button shows no numbers**: migration `015_owner_assistant.sql` has not been run.
-- **Bills or chat say the assistant is resting**: the Gemini key or model is missing, wrong, or today's AI limit (Admin → Settings) is used up.
-- **A red "two children with the same key" message** was fixed. Run `git pull`.
+- **Customer tiers, AI buyer evaluation, or bulk buyer import fail**: migration `016_customer_intelligence.sql` has not been run.
+- **Article/colour video uploads fail**: migration `017_article_videos.sql` has not been run.
+- **Bills or chat say the assistant is resting**: the Gemini key or model is missing, wrong, or today's AI limit (Admin → Settings) is used up. Run `npm run ai:check` to test models.
+- **Testing push notifications**: run `node --env-file=.env.local scripts/test-notify.mjs` after registering a device in Inbox.
 
 ---
 
@@ -121,8 +122,8 @@ The keys in `.env.local` are the passwords to your business. Rules:
 ### Things to hand over in writing
 - The Supabase project URLs (real and `leafstar-test`) and who owns the Supabase account.
 - Which Gemini key and model the live site uses.
-- The list of migrations already run in each Supabase project (see [`MANUAL_SETUP.md`](MANUAL_SETUP.md) section A). Today: everything up to `014` is run in the real project; **`015` still needs running** in both projects.
-- The open items in [`HANDOFF.md`](HANDOFF.md): stand-in photos to replace, missing phone/WhatsApp/GSTIN, the business-name spelling, the unexplained local build error.
+- The list of migrations already run in each Supabase project (see [`MANUAL_SETUP.md`](MANUAL_SETUP.md) section A, currently `schema.sql` and `003` through `017`).
+- The open items in [`HANDOFF.md`](HANDOFF.md): stand-in photos to replace, missing phone/WhatsApp/GSTIN, the unexplained local build error, and Step 13 hosting.
 
 ### After the helper is done (or if you stop trusting a device)
 1. Remove them from GitHub, Supabase and Vercel.

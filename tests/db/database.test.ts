@@ -631,4 +631,35 @@ describe.skipIf(!databaseUrl())("database rules", () => {
       expect(fns.filter((n) => !["is_admin", "norm_alias", "size_rank"].includes(n)), "functions anon can run").toEqual([]);
     });
   });
+
+  describe("brand-specific UIDs (018_brand_uids.sql)", () => {
+    it("assigns unique brand codes and generates independent per-brand sequences", async () => {
+      const b1 = (await db.as<{ id: string; code: string }>("owner-aal2", `insert into brands (name, is_public) values ('Royal Wear', true) returning id, code`)).rows[0];
+      const b2 = (await db.as<{ id: string; code: string }>("owner-aal2", `insert into brands (name, is_public) values ('Regal Weave', true) returning id, code`)).rows[0];
+      expect(b1.code).toBe("RW");
+      expect(b2.code).not.toBe("RW");
+      expect(b2.code).toMatch(/^[A-Z][A-Z0-9]{1,3}$/);
+
+      const c1 = (await db.as<{ c: string }>("owner-aal2", `select next_article_code('SH', $1) as c`, [b1.id])).rows[0].c;
+      const c2 = (await db.as<{ c: string }>("owner-aal2", `select next_article_code('SH', $1) as c`, [b1.id])).rows[0].c;
+      const c3 = (await db.as<{ c: string }>("owner-aal2", `select next_article_code('PN', $1) as c`, [b1.id])).rows[0].c;
+      const d1 = (await db.as<{ c: string }>("owner-aal2", `select next_article_code('SH', $1) as c`, [b2.id])).rows[0].c;
+
+      expect(c1).toBe("RW-SH-0001");
+      expect(c2).toBe("RW-SH-0002");
+      expect(c3).toBe("RW-PN-0001");
+      expect(d1).toBe(`${b2.code}-SH-0001`);
+
+      await refused(() => db.as("anon", `select next_article_code('SH', $1)`, [b1.id]));
+      await refused(() => db.as("stranger", `select next_article_code('SH', $1)`, [b1.id]));
+    });
+
+    it("matches non-LS brand SKUs on scanned bills", async () => {
+      const rw = (await db.admin.query<{ id: string }>(`select id from brands where code = 'RW'`)).rows[0].id;
+      await db.as("owner-aal2", `select create_article_full($1::jsonb)`, [JSON.stringify(article({ brand_id: rw, code: "RW-SH-0001", name: "Royal Linen" }))]);
+      const m = (await db.as<{ method: string; confidence: string }>("service_role", `select method, confidence from match_bill_line('RW-SH-0001-NVY-S 10 pcs', 'Royal Linen', '', 'S')`)).rows[0];
+      expect(m.method).toBe("sku");
+      expect(Number(m.confidence)).toBe(1);
+    });
+  });
 });

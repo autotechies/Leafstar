@@ -1,8 +1,35 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { isSameOrigin, jsonError } from "@/lib/api";
 import { rateLimitAllow } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
-import { chatInput, chatTurn } from "@/modules/chat/engine";
+import { chatInput, chatTurn, loadChatHistory } from "@/modules/chat/engine";
+
+const historyQuery = z.object({
+  visitorId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+});
+
+export async function GET(request: Request) {
+  const ip = await clientIp();
+  if (!(await rateLimitAllow(`chat-history:${ip}`, 60, 600))) return jsonError("Too many requests.", 429);
+
+  const url = new URL(request.url);
+  const parsed = historyQuery.safeParse({
+    visitorId: url.searchParams.get("visitorId"),
+    sessionId: url.searchParams.get("sessionId"),
+  });
+  if (!parsed.success) return jsonError("That request was not understood.", 400);
+
+  try {
+    const messages = await loadChatHistory(parsed.data.visitorId, parsed.data.sessionId);
+    if (!messages) return NextResponse.json({ ok: true, found: false, messages: [] });
+    return NextResponse.json({ ok: true, found: true, messages });
+  } catch (error) {
+    console.error("[chat] history failed", error);
+    return jsonError("Could not load previous messages.", 500);
+  }
+}
 
 export async function POST(request: Request) {
   if (!(await isSameOrigin(request))) return jsonError("This request was not accepted.", 403);

@@ -9,7 +9,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 export function Card({ padding = "default", className, children, ...rest }: CardProps) {
   return (
-    <div className={cx("card-surface", padding === "default" && "p-4 md:p-6", className)} {...rest}>
+    <div className={cx("card-surface min-w-0", padding === "default" && "p-4 md:p-6", className)} {...rest}>
       {children}
     </div>
   );

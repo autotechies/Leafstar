@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Edit2, Upload, Users } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ClearFiltersButton } from "@/components/ui/ClearFiltersButton";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Banner, EmptyState } from "@/components/ui/Feedback";
 import { Textarea, TextInput } from "@/components/ui/Field";
@@ -14,7 +15,16 @@ import { Drawer } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { formatPhone, normalizeGstin } from "@/lib/formats";
 import { formatNumber, formatRupees } from "@/lib/numbers";
+import { buildFilterUrl, replaceBrowserUrl, sanitizeSearchQuery } from "@/lib/url-filters";
 import { saveBuyerAction } from "../actions";
+import {
+  buyersFiltersFromParams,
+  buyersFiltersToEntries,
+  DEFAULT_BUYERS_FILTERS,
+  filterBuyers,
+  isBuyersFiltered,
+  type BuyersFilters,
+} from "../buyer-filters";
 import { BuyerImportModal } from "./BuyerImportModal";
 import {
   CUSTOMER_TIERS,
@@ -23,11 +33,23 @@ import {
   type BuyerRow,
 } from "../types";
 
-export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
+export function BuyersView({
+  buyers,
+  initialFilters = DEFAULT_BUYERS_FILTERS,
+}: {
+  buyers: BuyerRow[];
+  initialFilters?: BuyersFilters;
+}) {
   const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
-  const [query, setQuery] = useState("");
-  const [selectedTier, setSelectedTier] = useState<string>("all");
+  const [f, setF] = useState<BuyersFilters>(initialFilters);
+  const initialKey = JSON.stringify(initialFilters);
+  const [prevInitialKey, setPrevInitialKey] = useState(initialKey);
+  if (prevInitialKey !== initialKey) {
+    setPrevInitialKey(initialKey);
+    setF(initialFilters);
+  }
   const [importOpen, setImportOpen] = useState(false);
   const [open, setOpen] = useState<BuyerRow | null>(null);
   const [form, setForm] = useState({ name: "", businessName: "", email: "", city: "", gstin: "", creditLimit: "", terms: "", notes: "" });
@@ -35,17 +57,25 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const shown = useMemo(() => {
-    let list = buyers;
-    if (selectedTier !== "all") {
-      list = list.filter((b) => b.customerTier === selectedTier);
-    }
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter((b) => [b.name, b.businessName, b.phone, b.city].some((v) => v?.toLowerCase().includes(q)));
-    }
-    return list;
-  }, [buyers, query, selectedTier]);
+  useEffect(() => {
+    const onPopState = () => {
+      setF(buyersFiltersFromParams(new URLSearchParams(window.location.search)));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const updateFilters = (next: BuyersFilters) => {
+    setF(next);
+    replaceBrowserUrl(buildFilterUrl(pathname, buyersFiltersToEntries(next)));
+  };
+
+  const setQuery = (q: string) => updateFilters({ ...f, q: sanitizeSearchQuery(q) });
+  const setTier = (tier: BuyersFilters["tier"]) => updateFilters({ ...f, tier });
+  const resetAll = () => updateFilters(DEFAULT_BUYERS_FILTERS);
+
+  const shown = useMemo(() => filterBuyers(buyers, f), [buyers, f]);
+  const filtered = isBuyersFiltered(f);
 
   function updateField(key: string, val: string) {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -181,7 +211,7 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
           <Button
             variant="ghost"
             size="sm"
-            icon={<Edit2 aria-hidden="true" className="size-3.5" />}
+            icon={<Edit2 aria-hidden="true" className="size-icon-sm" />}
             onClick={() => edit(b)}
             aria-label={`Edit ${b.name}`}
           />
@@ -197,7 +227,7 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
           <TextInput
             label="Search buyers"
             type="search"
-            value={query}
+            value={f.q}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Name, shop, phone or city"
           />
@@ -217,13 +247,14 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
       </div>
 
       {/* Tier Filter Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border-subtle pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <button
           type="button"
-          onClick={() => setSelectedTier("all")}
-          className={`rounded-full px-3 py-1 type-caption font-medium transition-colors ${
-            selectedTier === "all"
-              ? "bg-chrome text-chrome-text"
+          onClick={() => setTier("all")}
+          aria-pressed={f.tier === "all"}
+          className={`inline-flex min-h-control items-center rounded-full px-3 type-caption font-medium transition-colors focus-ring ${
+            f.tier === "all"
+              ? "bg-chrome text-chrome-fg"
               : "bg-surface-2 text-fg-muted hover:text-fg"
           }`}
         >
@@ -235,10 +266,11 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
             <button
               key={tier}
               type="button"
-              onClick={() => setSelectedTier(tier)}
-              className={`rounded-full px-3 py-1 type-caption font-medium transition-colors ${
-                selectedTier === tier
-                  ? "bg-chrome text-chrome-text"
+              onClick={() => setTier(tier)}
+              aria-pressed={f.tier === tier}
+              className={`inline-flex min-h-control items-center rounded-full px-3 type-caption font-medium transition-colors focus-ring ${
+                f.tier === tier
+                  ? "bg-chrome text-chrome-fg"
                   : "bg-surface-2 text-fg-muted hover:text-fg"
               }`}
             >
@@ -246,6 +278,13 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
             </button>
           );
         })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="type-small text-fg-muted" role="status">
+          Showing {shown.length} of {buyers.length} buyer{buyers.length === 1 ? "" : "s"}
+        </p>
+        <ClearFiltersButton active={filtered && shown.length > 0} onClick={resetAll} />
       </div>
 
       <Card padding="none">
@@ -257,12 +296,13 @@ export function BuyersView({ buyers }: { buyers: BuyerRow[] }) {
           empty={
             <EmptyState
               icon={Users}
-              title={query || selectedTier !== "all" ? "No buyer matches" : "No buyers yet"}
+              title={filtered ? "No buyer matches" : "No buyers yet"}
               description={
-                query || selectedTier !== "all"
+                filtered
                   ? "Try a different search or filter tab."
                   : "When you mark a lead as Won, or apply a bill for a new name, the buyer appears here."
               }
+              action={<ClearFiltersButton active={filtered} variant="secondary" onClick={resetAll} />}
             />
           }
         />

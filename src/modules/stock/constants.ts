@@ -27,6 +27,7 @@ export const PATTERNS = ["Solid", "Checks", "Stripes", "Printed", "Textured"] as
 export const COLOUR_PRESETS: ReadonlyArray<{ name: string; code: string; hex: string }> = presets;
 export const DEFAULT_COLOUR_HEX = defaultHex;
 
-export const ARTICLE_CODE = /^LS-(SH|PN)-\d{4}$/;
+export const BRAND_CODE = /^[A-Z][A-Z0-9]{1,3}$/;
+export const ARTICLE_CODE = /^[A-Z][A-Z0-9]{1,3}-(SH|PN)-\d{4,6}$/;
 export const MAX_COLOURS = 24;
 export const DEFAULT_MOQ = 50;

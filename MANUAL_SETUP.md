@@ -26,6 +26,8 @@ Run each file completely, one at a time. Each must finish with no error. Do it i
 | 13 | `supabase/014_footer_details.sql` | run (adds Facebook and Year started to Settings, fills in your address, email, Instagram and Facebook where Settings is still empty; run in **both** Supabase projects) |
 | 14 | `supabase/015_owner_assistant.sql` | run (adds "last seen" to staff profiles and the counting function behind the admin assistant; run in **both** Supabase projects) |
 | 15 | `supabase/016_customer_intelligence.sql` | run (adds garment wholesale customer tiers, AI intelligence evaluation, and raw data import; run in **both** Supabase projects) |
+| 16 | `supabase/017_article_videos.sql` | run (adds optional `video_url` for article/colour videos and updates `public_catalog`; currently in working tree — run in **both** Supabase projects) |
+| 17 | `supabase/018_brand_uids.sql` | run (adds unique `brands.code`, per-brand UID counters, brand-specific `next_article_code()`, and bill matching for all brand prefixes — run in **both** Supabase projects) |
 
 ## B. Supabase settings [now]
 - [ ] Authentication → sign-ups **OFF**; password minimum length **12**; leaked-password protection ON if your plan has it.
@@ -126,12 +128,15 @@ See "Go-live checklist" in `BUILD_PLAN.md`.
 - Without the keys nothing breaks: the Inbox still fills and shows live; only the email and phone alerts are off.
 - Phone app: open the admin site on your phone, then **Add to Home Screen** (iPhone: Safari → Share → Add to Home Screen; Android: Chrome menu → Install app). Open it from the home screen, go to **Inbox**, and tap **Turn on alerts here**. iPhone alerts only work from the home-screen app (iOS 16.4 or newer).
 - The home-screen icon is made from your small logo mark, so it looks soft. Send a larger square logo (at least 512 × 512) and replace `public/icons/icon-192.png` and `icon-512.png`.
+- To check VAPID keys and send a test push to your registered devices from the command line, run `node --env-file=.env.local scripts/test-notify.mjs`.
 - Alerts and the live Inbox could not be tested on a real phone or against real Resend in the build sandbox; please test once with a real enquiry.
 
-## L. CRM (Step 10)
+## L. CRM, Buyer Intelligence & Import (Step 10 + `016`)
 
-- Run `010_crm.sql` in both Supabase projects.
+- Run `010_crm.sql` and `016_customer_intelligence.sql` in both Supabase projects.
 - Leads from the website appear in **New**. Drag a card (computer) or use its Stage menu (phone). **Lost** asks for a reason; **Won** creates the buyer (or links the existing one) in **CRM → Buyers**.
+- Open any buyer to view their **Buyer Dossier** (`/admin/crm/buyers/[id]`): total pieces/value, average lot size, days since last purchase, purchased articles, timeline, and **Evaluate with AI** (classifies into wholesale tiers like VIP Wholesaler, Active Retailer, At-Risk, or Payment Risk, plus Buying DNA and recommended next actions).
+- Use **Import buyers** on **CRM → Buyers** to upload `.xlsx`, `.csv`, or `.tsv` customer lists (download or try `public/sample-buyers.csv` / `public/sample-buyers.xlsx`).
 - "Value" in the Buyers list shows only when your bills carry a total amount; "Pieces bought" always works.
 - Please check the stage wording (New, Contacted, Quoted, Negotiation, Won, Lost) suits how you work.
 
@@ -144,6 +149,12 @@ See "Go-live checklist" in `BUILD_PLAN.md`.
 - When it is allowed, the article goes with its colours, sizes, photos and your own stock entries (production, opening stock, corrections and their undos). You must type the article code to confirm. What was removed is written to the audit log. It cannot be undone.
 - Photo files are released and removed by the daily cleanup about a day later.
 - For going live: start the real database fresh instead of deleting test articles one by one.
+
+## N. Article & Colour Videos (`017_article_videos.sql`)
+
+- Run `017_article_videos.sql` in both Supabase projects (currently in working tree).
+- When adding or editing an article/colour, you can upload MP4, WebM, or MOV clips (up to 100 MB). Your browser captures a poster frame first, processes it into thumbnails, and uploads the video directly into `article-images`.
+- Public buyers can play videos inline on the article page or inside the full-screen media viewer.
 
 ## M. Photo search in the chat (Step 14)
 

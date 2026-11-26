@@ -182,6 +182,20 @@ export async function chatTurn(input: ChatInput, deps: { transport?: GeminiTrans
   return { ok: true, sessionId, reply, needsOwner, products, similar, quickReplies, fallback, leadSaved };
 }
 
+/** Loads saved messages for an active visitor session so a page refresh keeps the conversation. */
+export async function loadChatHistory(visitorId: string, sessionId: string): Promise<Array<{ id: string; role: "user" | "assistant"; content: string }> | null> {
+  const admin = supabaseAdmin();
+  const { data: session } = await admin.from("chat_sessions").select("id").eq("id", sessionId).eq("visitor_id", visitorId).maybeSingle();
+  if (!session) return null;
+  const { data: rows } = await admin
+    .from("chat_messages")
+    .select("id, role, content")
+    .eq("session_id", sessionId)
+    .order("created_at", { ascending: true })
+    .limit(50);
+  return (rows ?? []).filter((r): r is { id: string; role: "user" | "assistant"; content: string } => r.role === "user" || r.role === "assistant");
+}
+
 /** "Forget me": everything stored about this visitor, including chats, goes (cascade). */
 export async function forgetVisitor(visitorId: string): Promise<void> {
   const admin = supabaseAdmin();

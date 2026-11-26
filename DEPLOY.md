@@ -9,12 +9,12 @@ You click the buttons; nothing here needs code. Do these in order. Nothing goes 
 
 ## 1. The real Supabase project
 1. Create a **new** Supabase project for the business (not `leafstar-test`). Choose the region closest to your buyers (India: Mumbai). `vercel.json` pins the website's server functions to Mumbai (`bom1`) too, so each page does not cross the world to reach the database; without it Vercel runs them in the USA and every database call costs a few hundred milliseconds, which adds up to a slow admin.
-2. SQL Editor → run, in this order, each file once: `schema.sql`, `003_hardening.sql`, `004_…` through `011_security.sql` (the full list is in `MANUAL_SETUP.md` section A).
+2. SQL Editor → run, in this order, each file once: `schema.sql`, `003_hardening.sql`, `004_…` through `017_article_videos.sql` (the full list is in `MANUAL_SETUP.md` section A).
 3. SQL Editor → `select bootstrap_owner('your-email@example.com', 'Your Name');` after creating your user in Authentication → Users.
 4. Authentication → Sign In / Providers → **turn off "Allow new users to sign up"**.
 5. Authentication → URL Configuration: **Site URL** = your live address; **Redirect URLs** = `https://your-domain/auth/confirm` and `https://your-domain/admin/update-password`.
 6. Database → Backups: confirm daily backups are on (Pro plan).
-7. Storage: confirm the buckets `article-images`, `site-media`, `bills` exist (the schema creates them). `bills` must stay **private**.
+7. Storage: confirm the buckets `article-images`, `site-media` (public) and `bills`, `image-staging`, `chat-images` (private) exist (the migrations create them). `bills`, `image-staging`, and `chat-images` must stay **private**.
 8. Project Settings → API: copy the URL, anon key and service-role key. Keep the service-role key to yourself.
 
 ## 2. Vercel
@@ -41,7 +41,7 @@ Open `https://your-domain/admin`:
 - [ ] Settings → Brands: mark which brands may show on the website.
 - [ ] Settings → Account: turn on two-step login.
 - [ ] Chats → Your answers: your real answers (payment terms, delivery, returns, samples).
-- [ ] Inbox → "Turn on alerts here" on your phone (after installing the app to the Home Screen).
+- [ ] Inbox → "Turn on alerts here" on your phone (after installing the app to the Home Screen); optionally verify locally with `node --env-file=.env.local scripts/test-notify.mjs`.
 
 ## 4. Content
 - [ ] Replace the placeholder wording in `src/modules/site/content.ts` (home, about, process) with your real story; the owner-approved text is committed through GitHub.

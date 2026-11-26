@@ -46,15 +46,15 @@ export async function loadLeadDetail(id: string): Promise<LeadDetail | null> {
   const { data: lead } = await supabase.from("leads").select(`${LEAD_COLUMNS}, instagram, message, lost_reason, contact_id`).eq("id", id).maybeSingle();
   if (!lead) return null;
   const [{ data: items }, { data: acts }] = await Promise.all([
-    supabase.from("lead_items").select("id, quantity, color_id, article_id, articles(code, name, article_images(id, color_id, thumb_url, medium_url, url, blur_data_url, width, height, sort_order)), article_colors(name)").eq("lead_id", id).order("created_at"),
+    supabase.from("lead_items").select("id, quantity, color_id, article_id, articles(code, name, article_images(id, color_id, thumb_url, medium_url, url, blur_data_url, width, height, sort_order, video_url)), article_colors(name)").eq("lead_id", id).order("created_at"),
     supabase.from("lead_activities").select("id, kind, body, created_at").eq("lead_id", id).order("created_at", { ascending: false }).limit(200),
   ]);
-  type Img = { id: string; color_id: string | null; thumb_url: string; medium_url: string; url: string; blur_data_url: string | null; width: number | null; height: number | null; sort_order: number };
+  type Img = { id: string; color_id: string | null; thumb_url: string; medium_url: string; url: string; blur_data_url: string | null; width: number | null; height: number | null; sort_order: number; video_url?: string | null };
   const itemRows: LeadItemRow[] = (items ?? []).map((i) => {
     const article = i.articles as unknown as { code: string; name: string; article_images: Img[] } | null;
     const colour = (i.article_colors as unknown as { name: string } | null)?.name ?? null;
     const imgs = (article?.article_images ?? []).filter((x) => !i.color_id || x.color_id === i.color_id || x.color_id === null).sort((a, b) => a.sort_order - b.sort_order);
-    const photos: Photo[] = imgs.map((x, n) => ({ id: x.id, thumbUrl: x.thumb_url, mediumUrl: x.medium_url, url: x.url, blurDataUrl: x.blur_data_url, width: x.width ?? 1600, height: x.height ?? 2000, alt: `${article?.name ?? "Article"}, photo ${n + 1}` }));
+    const photos: Photo[] = imgs.map((x, n) => ({ id: x.id, thumbUrl: x.thumb_url, mediumUrl: x.medium_url, url: x.url, blurDataUrl: x.blur_data_url, width: x.width ?? 1600, height: x.height ?? 2000, alt: `${article?.name ?? "Article"}, photo ${n + 1}`, videoUrl: x.video_url ?? null }));
     return { id: i.id, articleCode: article?.code ?? "", articleName: article?.name ?? "Removed article", colour, quantity: i.quantity, photos };
   });
   const activities: ActivityRow[] = (acts ?? []).map((a) => ({ id: a.id, kind: a.kind, body: a.body, createdAt: a.created_at }));

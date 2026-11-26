@@ -10,6 +10,11 @@ Claude's workspace cannot reach the real Supabase, Gemini, or the owner's phone.
 
 **Every step ends with the same done-list:** lint, type-check, tests and build pass; Playwright screenshots of every changed page at 375 / 768 / 1024 / 1440 px in both themes were reviewed against `DESIGN.md`; the consistency checklist (DESIGN.md §10) passed; the work is committed and pushed.
 
+## Current status (26 Nov 2026)
+- **Built & committed:** Steps 1–12 and Step 14 (chatbot photo search), plus post-plan additions: `013_delete_article.sql` (safe article deletion), `014_footer_details.sql` (footer contact/social/year), `015_owner_assistant.sql` (owner assistant drawer + SQL briefing), and `016_customer_intelligence.sql` (buyer tiers, AI dossier evaluation, bulk buyer import, Product 360, auth sign-out/no-store hardening, `scripts/test-notify.mjs`).
+- **In working tree (uncommitted):** `017_article_videos.sql` (optional article/colour videos MP4/WebM/MOV + `ImageViewer` Video plugin + `videos.test.ts`), `ColorPickerField`, and UI/dev-origin polish.
+- **Pending:** Step 13 (Vercel + production Supabase hosting, domain, real content/photos/videos, and running the remaining unconfirmed E2E/live checks).
+
 ---
 
 ## Step 0 — Setup (owner)

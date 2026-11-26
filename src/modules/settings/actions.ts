@@ -182,44 +182,83 @@ export async function setAiPaused(paused: boolean): Promise<{ ok: boolean; messa
 // ---------- brands ----------
 
 const brandName = z.string().trim().min(1, "Enter the brand name").max(60, "Brand name can be at most 60 characters");
+const optionalBrandCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .transform((v) => (v === "" ? null : v))
+  .refine((v) => v === null || /^[A-Z][A-Z0-9]{1,3}$/.test(v), "Use 2 to 4 letters or digits, starting with a letter");
+const requiredBrandCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z][A-Z0-9]{1,3}$/, "Use 2 to 4 letters or digits, starting with a letter");
 
-function brandError(code: string | undefined): string {
-  if (code === "23505") return "A brand with this name already exists (names ignore capitals).";
-  if (code === "23503") return "This brand has articles, so it can't be deleted. Turn off \"Show on website\" to hide it instead.";
-  return SAVE_FAILED;
+function brandError(code: string | undefined, message?: string): { field: "name" | "code"; text: string } {
+  if (code === "23505") {
+    if (message && /brands_code_key/i.test(message)) {
+      return { field: "code", text: "Another brand already uses this code." };
+    }
+    return { field: "name", text: "A brand with this name already exists (names ignore capitals)." };
+  }
+  if (code === "23503") {
+    return { field: "name", text: "This brand has articles, so it can't be deleted. Turn off \"Public brand\" to keep it private instead." };
+  }
+  return { field: "name", text: SAVE_FAILED };
 }
 
 export async function addBrand(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireStaff(undefined, "/admin/settings");
-  const values = formValues(formData, ["name"]);
-  const parsed = z.object({ name: brandName }).safeParse(values);
+  const values = formValues(formData, ["name", "code"]);
+  const parsed = z.object({ name: brandName, code: optionalBrandCode }).safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: fieldErrorsFrom(parsed.error.issues), values };
 
   const supabase = await supabaseServer();
-  const { error } = await supabase.from("brands").insert({ name: parsed.data.name, is_public: formData.get("is_public") === "on" });
-  if (error) return { status: "error", fieldErrors: { name: brandError(error.code) }, values };
+  const { error } = await supabase
+    .from("brands")
+    .insert({
+      name: parsed.data.name,
+      ...(parsed.data.code ? { code: parsed.data.code } : {}),
+      is_public: formData.get("is_public") === "on",
+    });
+  if (error) {
+    const err = brandError(error.code, error.message);
+    return { status: "error", fieldErrors: { [err.field]: err.text }, values };
+  }
   refresh();
   return { status: "success", message: `${parsed.data.name} added.` };
 }
 
 export async function renameBrand(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireStaff(undefined, "/admin/settings");
-  const values = formValues(formData, ["id", "name", "original_name"]);
-  const parsed = z.object({ id: z.uuid(), name: brandName, original_name: z.string() }).safeParse(values);
+  const values = formValues(formData, ["id", "name", "code", "original_name", "original_code"]);
+  const parsed = z
+    .object({
+      id: z.uuid(),
+      name: brandName,
+      code: requiredBrandCode,
+      original_name: z.string(),
+      original_code: z.string(),
+    })
+    .safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: fieldErrorsFrom(parsed.error.issues), values };
 
-  // Only the name is compared: switching "Show on website" in the meantime is not a conflict.
+  // Compare name & code together: switching "Show on website" in the meantime is not a conflict.
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("brands")
-    .update({ name: parsed.data.name })
+    .update({ name: parsed.data.name, code: parsed.data.code })
     .eq("id", parsed.data.id)
     .eq("name", parsed.data.original_name)
+    .eq("code", parsed.data.original_code)
     .select("id");
-  if (error) return { status: "error", fieldErrors: { name: brandError(error.code) }, values };
+  if (error) {
+    const err = brandError(error.code, error.message);
+    return { status: "error", fieldErrors: { [err.field]: err.text }, values };
+  }
   if (!data?.length) return { status: "error", message: CHANGED_ELSEWHERE, values };
   refresh();
-  return { status: "success", message: "Brand renamed." };
+  return { status: "success", message: "Brand updated." };
 }
 
 export async function setBrandPublic(id: string, isPublic: boolean): Promise<{ ok: boolean; message: string }> {
@@ -240,7 +279,7 @@ export async function deleteBrand(id: string): Promise<{ ok: boolean; message: s
   if (!z.uuid().safeParse(id).success) return { ok: false, message: SAVE_FAILED };
   const supabase = await supabaseServer();
   const { error } = await supabase.from("brands").delete().eq("id", id);
-  if (error) return { ok: false, message: brandError(error.code) };
+  if (error) return { ok: false, message: brandError(error.code, error.message).text };
   refresh();
   return { ok: true, message: "Brand deleted." };
 }

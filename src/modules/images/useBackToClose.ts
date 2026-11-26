@@ -15,20 +15,30 @@ export function useBackToClose(open: boolean, onClose: () => void) {
 
   useEffect(() => {
     if (!open) return;
-    const marker = { lsOverlay: Math.random().toString(36).slice(2) };
-    window.history.pushState(marker, "");
+    const marker = Math.random().toString(36).slice(2);
+    let pushed = false;
     let closedByBack = false;
 
     const onPop = () => {
-      closedByBack = true;
-      closeRef.current();
+      if (!pushed) return;
+      if ((window.history.state as { lsOverlay?: string } | null)?.lsOverlay !== marker) {
+        closedByBack = true;
+        closeRef.current();
+      }
     };
-    window.addEventListener("popstate", onPop);
+
+    // Defer pushState so React StrictMode's immediate dev unmount never fires an orphaned history.back() + popstate.
+    const timer = window.setTimeout(() => {
+      window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), lsOverlay: marker }, "");
+      pushed = true;
+      window.addEventListener("popstate", onPop);
+    }, 0);
 
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener("popstate", onPop);
       // Closed from the screen (not by Back): take our entry off the history again.
-      if (!closedByBack && (window.history.state as { lsOverlay?: string } | null)?.lsOverlay === marker.lsOverlay) {
+      if (pushed && !closedByBack && (window.history.state as { lsOverlay?: string } | null)?.lsOverlay === marker) {
         window.history.back();
       }
     };

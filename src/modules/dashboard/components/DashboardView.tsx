@@ -48,10 +48,15 @@ export function DashboardView({ d }: { d: Dashboard }) {
   const aiPct = d.ai.budget > 0 ? Math.min(100, Math.round((d.ai.tokensToday / d.ai.budget) * 100)) : 0;
   return (
     <div className="flex flex-col gap-8">
-      <nav aria-label="Date range" className="flex gap-2">
+      <nav aria-label="Date range" className="flex flex-wrap items-center gap-2">
         {([7, 30, 90] as Range[]).map((r) => (
           <Link key={r} href={r === 30 ? "/admin" : `/admin?range=${r}`} aria-current={d.range === r ? "page" : undefined} className={buttonClasses({ size: "sm", variant: d.range === r ? "primary" : "secondary" })}>{r} days</Link>
         ))}
+        {d.range !== 30 ? (
+          <Link href="/admin" className={buttonClasses({ variant: "ghost" })}>
+            Reset range
+          </Link>
+        ) : null}
       </nav>
 
       <section aria-label="Needs attention" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

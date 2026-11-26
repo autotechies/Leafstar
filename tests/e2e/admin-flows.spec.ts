@@ -171,7 +171,7 @@ test.describe("settings", () => {
   test("brands: add, keep names unique, hide, rename, delete", async ({ page }) => {
     const section = page.locator("#brands");
     await section.getByLabel("New brand").fill("Leaf Star");
-    await section.getByLabel("Show on website").check();
+    await section.getByLabel("Public brand (allow its products on website)").check();
     await section.getByRole("button", { name: "Add brand" }).click();
     await expectToast(page, "Leaf Star added.");
     await expect(section.getByLabel("New brand")).toHaveValue("");
@@ -194,17 +194,17 @@ test.describe("settings", () => {
     await expect(privateRow.getByText("Hidden")).toBeVisible();
     expect((await sql(`select is_public from brands where name = 'Private Label'`))[0].is_public).toBe(false);
 
-    await privateRow.getByRole("switch", { name: "Show on website" }).click();
+    await privateRow.getByRole("switch", { name: "Public brand" }).click();
     await expectToast(page, "Shown on the website");
     expect((await sql(`select is_public from brands where name = 'Private Label'`))[0].is_public).toBe(true);
-    await privateRow.getByRole("switch", { name: "Show on website" }).click();
+    await privateRow.getByRole("switch", { name: "Public brand" }).click();
     await expectToast(page, "Hidden from the website");
 
-    await privateRow.getByRole("button", { name: "Rename" }).click();
-    const dialog = page.getByRole("dialog", { name: "Rename brand" });
+    await privateRow.getByRole("button", { name: "Edit" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit brand" });
     await dialog.getByLabel("Brand name").fill("Private Label Two");
-    await dialog.getByRole("button", { name: "Save name" }).click();
-    await expectToast(page, "Brand renamed.");
+    await dialog.getByRole("button", { name: "Save brand" }).click();
+    await expectToast(page, "Brand updated.");
 
     await section.getByRole("listitem").filter({ hasText: "Old Label" }).getByRole("button", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete brand" }).click();

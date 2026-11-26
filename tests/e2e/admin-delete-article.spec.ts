@@ -24,7 +24,7 @@ async function seed(page: Page, code: string, name: string) {
   await page.getByLabel("Type").selectOption("Shirt");
   await page.getByLabel("Article code").fill(code);
   await page.getByLabel("Article name").fill(name);
-  await page.getByLabel("Brand").selectOption({ label: "Leaf Star" });
+  await page.getByLabel("Brand").selectOption({ label: "Leaf Star (LS)" });
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Navy", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();

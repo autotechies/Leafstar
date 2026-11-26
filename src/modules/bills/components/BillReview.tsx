@@ -206,7 +206,7 @@ export function BillReview({ bill, options, nextDraftId }: { bill: BillDraft; op
                       {!i.variantId ? <Badge tone="danger">Not matched</Badge> : sure ? <Badge tone="success">{methodLabel[i.method ?? ""] ?? "Matched"}</Badge> : <Badge tone="warning">Please check</Badge>}
                     </div>
                     <div className="grid gap-3 md:grid-cols-12">
-                      <div className="md:col-span-8">
+                      <div className="min-w-0 md:col-span-8">
                         <Select
                           label="Article"
                           placeholder="Choose article, colour, size"
@@ -216,7 +216,7 @@ export function BillReview({ bill, options, nextDraftId }: { bill: BillDraft; op
                           onChange={(e) => set(i.key, { variantId: e.target.value || null, method: e.target.value ? "manual" : null, confidence: e.target.value ? 1 : null, learn: !splitLine && Boolean(e.target.value) && Boolean(i.name || i.rawText) })}
                         />
                       </div>
-                      <div className="md:col-span-4">
+                      <div className="min-w-0 md:col-span-4">
                         <TextInput label="Pieces" inputMode="numeric" disabled={readOnly} value={String(i.qty)} onChange={(e) => set(i.key, { qty: Number(e.target.value.replace(/\D/g, "")) || 0 })} />
                       </div>
                     </div>

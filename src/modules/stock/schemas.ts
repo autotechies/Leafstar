@@ -20,6 +20,7 @@ export const photoSchema = z.object({
   blurDataUrl: z.string().max(4000),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  videoUrl: z.string().url().nullable().optional(),
 });
 
 const stockQty = z.number().int("Whole pieces only").min(0, "Cannot be negative").max(1_000_000);
@@ -33,7 +34,7 @@ export const colourSchema = z.object({
 });
 
 export const articleFieldsSchema = z.object({
-  code: z.string().trim().toUpperCase().regex(ARTICLE_CODE, "Format: LS-SH-0101 (shirt) or LS-PN-0101 (pant)"),
+  code: z.string().trim().toUpperCase().regex(ARTICLE_CODE, "Format: <BRAND>-SH-0001 (shirt) or <BRAND>-PN-0001 (pant)"),
   name: z.string().trim().min(2, "Give the article a name").max(80),
   garment: z.enum(GARMENTS.map((g) => g.value) as [string, ...string[]]),
   style: text(40),
@@ -75,8 +76,8 @@ export const newArticleSchema = z
       });
     }
     const info = GARMENTS.find((g) => g.value === value.article.garment);
-    if (info && !value.article.code.startsWith(`LS-${info.typeCode}-`)) {
-      ctx.addIssue({ code: "custom", path: ["article", "code"], message: `A ${info.label.toLowerCase()} code starts with LS-${info.typeCode}-` });
+    if (info && !new RegExp(`^[A-Z][A-Z0-9]{1,3}-${info.typeCode}-\\d{4,6}$`).test(value.article.code)) {
+      ctx.addIssue({ code: "custom", path: ["article", "code"], message: `A ${info.label.toLowerCase()} code must use -${info.typeCode}- (e.g. RW-${info.typeCode}-0001)` });
     }
   });
 export type NewArticleInput = z.input<typeof newArticleSchema>;

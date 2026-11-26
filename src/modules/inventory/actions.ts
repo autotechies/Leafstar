@@ -78,7 +78,7 @@ const detailsSchema = z.object({
   description: z.string().trim().max(1000),
   moq: z.number().int().min(1, "At least 1 piece").max(100_000),
   lotSize: z.number().int().min(1).max(100_000).nullable(),
-  isFeatured: z.boolean(),
+  isFeatured: z.boolean().optional(),
 });
 
 export async function updateArticleAction(input: unknown): Promise<ActionResult> {
@@ -87,12 +87,40 @@ export async function updateArticleAction(input: unknown): Promise<ActionResult>
   const v = parsed.data;
   await requireStaff(undefined, path(v.code));
   const supabase = await supabaseServer();
+  const brand = await supabase.from("brands").select("is_public").eq("id", v.brandId).maybeSingle();
+  if (brand.error || !brand.data) return { ok: false, error: "Choose a brand from the list." };
+
+  const patchData: {
+    name: string;
+    brand_id: string;
+    style: string | null;
+    fabric: string | null;
+    pattern: string | null;
+    description: string | null;
+    moq: number;
+    lot_size: number | null;
+    is_public?: boolean;
+    is_featured?: boolean;
+  } = {
+    name: v.name,
+    brand_id: v.brandId,
+    style: v.style || null,
+    fabric: v.fabric || null,
+    pattern: v.pattern || null,
+    description: v.description || null,
+    moq: v.moq,
+    lot_size: v.lotSize,
+  };
+  if (!brand.data.is_public) {
+    patchData.is_public = false;
+    patchData.is_featured = false;
+  } else if (v.isFeatured !== undefined) {
+    patchData.is_featured = v.isFeatured;
+  }
+
   const { data, error } = await supabase
     .from("articles")
-    .update({
-      name: v.name, brand_id: v.brandId, style: v.style || null, fabric: v.fabric || null, pattern: v.pattern || null,
-      description: v.description || null, moq: v.moq, lot_size: v.lotSize, is_featured: v.isFeatured,
-    })
+    .update(patchData)
     .eq("id", v.articleId)
     .eq("updated_at", v.updatedAt)
     .select("id");
@@ -111,14 +139,35 @@ const stateSchema = z.object({
   change: z.enum(["publish", "hide", "archive", "restore"]),
 });
 
-/** Publish / hide from the website, archive / restore. Archiving also hides. The database enforces the publish rules. */
+/** Publish / hide from the website, archive / restore. Enforces brand & photo rules. */
 export async function setArticleStateAction(input: unknown): Promise<ActionResult> {
   const parsed = stateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Request not understood." };
   const v = parsed.data;
   await requireStaff(undefined, path(v.code));
-  const patch = v.change === "publish" ? { is_public: true } : v.change === "hide" ? { is_public: false } : v.change === "archive" ? { is_active: false, is_public: false } : { is_active: true };
   const supabase = await supabaseServer();
+
+  if (v.change === "publish") {
+    const current = await supabase
+      .from("articles")
+      .select("is_active, brands(is_public)")
+      .eq("id", v.articleId)
+      .maybeSingle();
+    if (current.error || !current.data) return { ok: false, error: FAIL };
+    const brandPublic = (current.data.brands as { is_public: boolean } | null)?.is_public ?? false;
+    if (!current.data.is_active) return { ok: false, error: "Restore this article before changing its website visibility." };
+    if (!brandPublic) return { ok: false, error: "This brand is private in Settings → Brands. Make the brand public first." };
+  }
+
+  const patch =
+    v.change === "publish"
+      ? { is_public: true }
+      : v.change === "hide"
+        ? { is_public: false, is_featured: false }
+        : v.change === "archive"
+          ? { is_active: false, is_public: false, is_featured: false }
+          : { is_active: true };
+
   const { data, error } = await supabase.from("articles").update(patch).eq("id", v.articleId).eq("updated_at", v.updatedAt).select("id");
   if (error) {
     console.error("[inventory] state", error.message);
@@ -216,7 +265,15 @@ export async function addColourAction(input: unknown): Promise<ActionResult> {
   const { error } = await supabase.rpc("add_colour", {
     p: {
       article_id: v.articleId, name: v.colour.name, code: v.colour.code, hex: v.colour.hex,
-      images: v.colour.photos.map((p) => ({ thumb_url: p.thumbUrl, medium_url: p.mediumUrl, url: p.url, blur_data_url: p.blurDataUrl, width: p.width, height: p.height })),
+      images: v.colour.photos.map((p) => ({
+        thumb_url: p.thumbUrl,
+        medium_url: p.mediumUrl,
+        url: p.url,
+        blur_data_url: p.blurDataUrl,
+        width: p.width,
+        height: p.height,
+        video_url: p.videoUrl ?? null,
+      })),
       stock: Object.fromEntries(Object.entries(v.colour.stock).filter(([k, q]) => q > 0 && (SIZE_OPTIONS as readonly string[]).includes(k))),
     },
   });
@@ -244,7 +301,15 @@ export async function replacePhotosAction(input: unknown): Promise<ActionResult>
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("set_colour_photos", {
     p_color_id: parsed.data.colourId,
-    p_images: parsed.data.photos.map((p) => ({ thumb_url: p.thumbUrl, medium_url: p.mediumUrl, url: p.url, blur_data_url: p.blurDataUrl, width: p.width, height: p.height })),
+    p_images: parsed.data.photos.map((p) => ({
+      thumb_url: p.thumbUrl,
+      medium_url: p.mediumUrl,
+      url: p.url,
+      blur_data_url: p.blurDataUrl,
+      width: p.width,
+      height: p.height,
+      video_url: p.videoUrl ?? null,
+    })),
   });
   if (error) {
     console.error("[inventory] photos", error.message);

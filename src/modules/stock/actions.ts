@@ -36,6 +36,12 @@ export async function createArticleAction(input: unknown): Promise<ActionResult<
   const garment = garmentInfo(v.article.garment);
   if (!garment) return { ok: false, error: "Choose Shirt or Pant." };
 
+  const supabase = await supabaseServer();
+  const { data: brandRow } = await supabase.from("brands").select("is_public").eq("id", v.article.brandId).maybeSingle();
+  const brandPublic = brandRow?.is_public ?? false;
+  const isPublic = brandPublic && v.article.isPublic;
+  const isFeatured = false;
+
   const batch = { code: batchCode("B"), produced_on: v.producedOn, notes: v.notes ?? null };
   const payload = {
     article: {
@@ -50,21 +56,28 @@ export async function createArticleAction(input: unknown): Promise<ActionResult<
       description: v.article.description ?? null,
       moq: v.article.moq,
       lot_size: v.article.lotSize,
-      is_public: v.article.isPublic,
-      is_featured: v.article.isFeatured,
+      is_public: isPublic,
+      is_featured: isFeatured,
     },
     sizes: v.sizes,
     colors: v.colours.map((c) => ({
       name: c.name,
       code: c.code,
       hex: c.hex,
-      images: c.photos.map((p) => ({ thumb_url: p.thumbUrl, medium_url: p.mediumUrl, url: p.url, blur_data_url: p.blurDataUrl, width: p.width, height: p.height })),
+      images: c.photos.map((p) => ({
+        thumb_url: p.thumbUrl,
+        medium_url: p.mediumUrl,
+        url: p.url,
+        blur_data_url: p.blurDataUrl,
+        width: p.width,
+        height: p.height,
+        video_url: p.videoUrl ?? null,
+      })),
       stock: Object.fromEntries(Object.entries(c.stock).filter(([, q]) => q > 0)),
     })),
     batch,
   };
 
-  const supabase = await supabaseServer();
   const { data: articleId, error } = await supabase.rpc("create_article_full", { p: payload });
   if (error || !articleId) {
     console.error("[stock] create_article_full", error?.message);
@@ -106,12 +119,13 @@ export async function undoStockEntryAction(input: unknown): Promise<ActionResult
   return { ok: true, entries: data ?? 0 };
 }
 
-export async function nextArticleCodeAction(garment: string): Promise<ActionResult<{ code: string }>> {
+export async function nextArticleCodeAction(garment: string, brandId?: string): Promise<ActionResult<{ code: string }>> {
   await requireStaff(undefined, "/admin/stock/add");
   const info = garmentInfo(garment);
   if (!info) return { ok: false, error: "Choose Shirt or Pant first." };
+  if (!brandId || !z.uuid().safeParse(brandId).success) return { ok: false, error: "Choose a brand first." };
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("next_article_code", { p_type: info.typeCode });
+  const { data, error } = await supabase.rpc("next_article_code", { p_type: info.typeCode, p_brand_id: brandId });
   if (error || !data) return { ok: false, error: friendlyStockError(error?.message) };
   return { ok: true, code: data };
 }
@@ -129,14 +143,22 @@ export async function checkImportAction(formData: FormData): Promise<ActionResul
   const upload = await readUpload(formData);
   if (typeof upload === "string") return { ok: false, error: upload };
   const supabase = await supabaseServer();
-  const { data: brands } = await supabase.from("brands").select("id, name");
+  const [{ data: brands }, { data: existingArticles }] = await Promise.all([
+    supabase.from("brands").select("id, code, name"),
+    supabase.from("articles").select("id, code, name, garment, brand_id"),
+  ]);
   try {
-    const check = await checkImport(upload.buffer, upload.name, brands ?? []);
+    const check = await checkImport(
+      upload.buffer,
+      upload.name,
+      brands ?? [],
+      (existingArticles ?? []).map((a) => ({ id: a.id, code: a.code, name: a.name, garment: a.garment, brandId: a.brand_id })),
+    );
     return { ok: true, check };
   } catch (error) {
     if (error instanceof UnreadableSheetError) return { ok: false, error: error.message };
     console.error("[stock] checkImport", error);
-    return { ok: false, error: "This file could not be read. Use the template: .xlsx or .csv." };
+    return { ok: false, error: "This file could not be read. Upload an .xlsx, .csv, or .tsv spreadsheet." };
   }
 }
 
@@ -145,10 +167,18 @@ export async function commitImportAction(formData: FormData): Promise<ActionResu
   const upload = await readUpload(formData);
   if (typeof upload === "string") return { ok: false, error: upload };
   const supabase = await supabaseServer();
-  const { data: brands } = await supabase.from("brands").select("id, name");
+  const [{ data: brands }, { data: existingArticles }] = await Promise.all([
+    supabase.from("brands").select("id, code, name"),
+    supabase.from("articles").select("id, code, name, garment, brand_id"),
+  ]);
   let check: ImportCheck;
   try {
-    check = await checkImport(upload.buffer, upload.name, brands ?? []);
+    check = await checkImport(
+      upload.buffer,
+      upload.name,
+      brands ?? [],
+      (existingArticles ?? []).map((a) => ({ id: a.id, code: a.code, name: a.name, garment: a.garment, brandId: a.brand_id })),
+    );
   } catch (error) {
     return { ok: false, error: error instanceof UnreadableSheetError ? error.message : "This file could not be read." };
   }

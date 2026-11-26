@@ -7,6 +7,7 @@ import Thumbnails from "yet-another-react-lightbox/plugins/thumbnails";
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen";
 import Counter from "yet-another-react-lightbox/plugins/counter";
 import { Minus, Plus, RotateCcw } from "lucide-react";
+import Video from "yet-another-react-lightbox/plugins/video";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/thumbnails.css";
 import "yet-another-react-lightbox/plugins/counter.css";
@@ -14,12 +15,13 @@ import type { Photo } from "../types";
 import { useBackToClose } from "../useBackToClose";
 
 /*
-  THE photo viewer (AGENTS.md §4): used on the article page, catalog, Inventory, Add Stock, CRM and bill review.
+  THE media viewer (AGENTS.md §4): used on the article page, catalog, Inventory, Add Stock, CRM and bill review.
   Library: yet-another-react-lightbox. Chosen because it provides GPU-accelerated transforms without hand-rolled
   gesture bugs: pinch zoom, double-tap zoom, drag-pan, swipe between photos, wheel/trackpad zoom, arrow keys,
-  fullscreen, a thumbnail strip, neighbour preloading, and a locked page behind it.
+  fullscreen, a thumbnail strip, neighbour preloading, video playback, and a locked page behind it.
   Enhanced with:
   - Explicit Zoom In (+) and Zoom Out (-) and Reset Zoom toolbar controls for ultra-convenient navigation
+  - Video playback plugin with poster frame and native controls
   - Single high-fidelity source to prevent mid-gesture srcset thrashing/stutter
   - Safe dimension fallbacks preventing NaN crashes
   - Phone back gesture support via useBackToClose
@@ -28,7 +30,7 @@ import { useBackToClose } from "../useBackToClose";
 export interface ImageViewerProps {
   photos: Photo[];
   open: boolean;
-  /** Which photo is showing. */
+  /** Which photo or video is showing. */
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
@@ -45,12 +47,41 @@ export default function ImageViewer({ photos, open, index, onIndexChange, onClos
         const masterUrl = p.url || p.mediumUrl || p.thumbUrl;
         const thumb = p.thumbUrl || p.mediumUrl || p.url;
 
+        if (p.videoUrl) {
+          const type = p.videoUrl.endsWith(".webm")
+            ? "video/webm"
+            : p.videoUrl.endsWith(".mov")
+              ? "video/quicktime"
+              : "video/mp4";
+          return {
+            type: "video" as const,
+            poster: p.mediumUrl || thumb,
+            width: w,
+            height: h,
+            thumbnail: thumb,
+            autoPlay: true,
+            controls: true,
+            playsInline: true,
+            sources: [{ src: p.videoUrl, type }],
+          };
+        }
+
         return {
-          src: masterUrl,
+          src: p.mediumUrl || masterUrl,
           alt: p.alt || "Product garment photo",
           width: w,
           height: h,
           thumbnail: thumb,
+          // Offering both lets the viewer show the already-cached medium at once and fetch the large one when zoomed.
+          srcSet: [
+            { src: thumb, width: 320, height: Math.round((320 * h) / w) },
+            { src: p.mediumUrl || masterUrl, width: 800, height: Math.round((800 * h) / w) },
+            {
+              src: masterUrl,
+              width: w >= h ? Math.min(w, 2000) : Math.round((Math.min(h, 2000) * w) / h),
+              height: Math.min(h, 2000),
+            },
+          ],
         };
       }),
     [photos],
@@ -64,24 +95,23 @@ export default function ImageViewer({ photos, open, index, onIndexChange, onClos
       close={onClose}
       index={index}
       slides={slides}
-      plugins={single ? [Zoom, Fullscreen] : [Zoom, Thumbnails, Fullscreen, Counter]}
+      plugins={single ? [Zoom, Fullscreen, Video] : [Zoom, Thumbnails, Fullscreen, Counter, Video]}
       on={{ view: ({ index: next }) => onIndexChange(next) }}
       carousel={{ finite: true, preload: 2, spacing: 0.05, padding: 0 }}
       animation={{ swipe: 240, zoom: 240 }}
       controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnPullUp: true }}
       zoom={{
-        maxZoomPixelRatio: 4,
+        maxZoomPixelRatio: 3,
         zoomInMultiplier: 1.5,
         scrollToZoom: true,
-        pinchZoomV4: true,
-        doubleTapDelay: 300,
-        doubleClickDelay: 300,
-        doubleClickMaxStops: 3,
+        doubleTapDelay: 250,
+        doubleClickDelay: 250,
+        doubleClickMaxStops: 2,
       }}
       thumbnails={{
         position: "bottom",
-        width: 60,
-        height: 75,
+        width: 56,
+        height: 70,
         gap: 8,
         border: 0,
         borderRadius: 6,
@@ -98,51 +128,56 @@ export default function ImageViewer({ photos, open, index, onIndexChange, onClos
         "Exit Fullscreen": "Exit full screen",
       }}
       render={{
-        buttonZoom: (zoomRef) => (
-          <div className="flex items-center gap-1 rounded-full border border-chrome-line bg-chrome/80 px-2 py-1 mr-2 backdrop-blur-md">
-            <button
-              type="button"
-              disabled={zoomRef.disabled || zoomRef.zoom <= zoomRef.minZoom}
-              onClick={() => zoomRef.zoomOut()}
-              aria-label="Zoom out photo"
-              title="Zoom out (-)"
-              className="inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg hover:bg-chrome-line focus-ring disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
-            >
-              <Minus aria-hidden="true" className="size-icon-sm" />
-            </button>
-            <button
-              type="button"
-              disabled={zoomRef.disabled}
-              onClick={() => zoomRef.changeZoom(1)}
-              aria-label="Reset zoom to 100%"
-              title="Reset zoom to 100% (0)"
-              className="px-2 type-caption font-mono font-semibold text-chrome-fg hover:underline rounded focus-ring"
-            >
-              {Math.round(zoomRef.zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              disabled={zoomRef.disabled || zoomRef.zoom >= zoomRef.maxZoom}
-              onClick={() => zoomRef.zoomIn()}
-              aria-label="Zoom in photo"
-              title="Zoom in (+)"
-              className="inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg hover:bg-chrome-line focus-ring disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
-            >
-              <Plus aria-hidden="true" className="size-icon-sm" />
-            </button>
-            {zoomRef.zoom > 1 ? (
+        buttonZoom: (zoomRef) => {
+          const zoom = Number.isFinite(zoomRef?.zoom) ? zoomRef.zoom : 1;
+          const minZoom = Number.isFinite(zoomRef?.minZoom) ? zoomRef.minZoom : 1;
+          const maxZoom = Number.isFinite(zoomRef?.maxZoom) ? zoomRef.maxZoom : 3;
+          return (
+            <div className="mr-2 flex items-center gap-1 rounded-full border border-chrome-line bg-chrome/80 px-2 py-1 backdrop-blur-md">
               <button
                 type="button"
-                onClick={() => zoomRef.changeZoom(1)}
-                aria-label="Fit to screen"
-                title="Fit to screen"
-                className="ml-1 inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg hover:bg-chrome-line focus-ring transition-colors"
+                disabled={zoomRef.disabled || zoom <= minZoom}
+                onClick={() => zoomRef.zoomOut()}
+                aria-label="Zoom out"
+                title="Zoom out (-)"
+                className="inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg transition-colors hover:bg-chrome-line focus-ring disabled:cursor-not-allowed disabled:opacity-30"
               >
-                <RotateCcw aria-hidden="true" className="size-3.5" />
+                <Minus aria-hidden="true" className="size-icon-sm" />
               </button>
-            ) : null}
-          </div>
-        ),
+              <button
+                type="button"
+                disabled={zoomRef.disabled}
+                onClick={() => zoomRef.changeZoom(1)}
+                aria-label="Reset zoom to 100%"
+                title="Reset zoom to 100% (0)"
+                className="rounded px-2 font-mono type-caption font-semibold text-chrome-fg hover:underline focus-ring"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                disabled={zoomRef.disabled || zoom >= maxZoom}
+                onClick={() => zoomRef.zoomIn()}
+                aria-label="Zoom in"
+                title="Zoom in (+)"
+                className="inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg transition-colors hover:bg-chrome-line focus-ring disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <Plus aria-hidden="true" className="size-icon-sm" />
+              </button>
+              {zoom > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => zoomRef.changeZoom(1)}
+                  aria-label="Fit to screen"
+                  title="Fit to screen"
+                  className="ml-1 inline-flex size-control-sm items-center justify-center rounded-full text-chrome-fg transition-colors hover:bg-chrome-line focus-ring"
+                >
+                  <RotateCcw aria-hidden="true" className="size-icon-sm" />
+                </button>
+              ) : null}
+            </div>
+          );
+        },
       }}
       // The viewer is a dark room in both themes: photos are judged on a neutral dark ground (the chrome colour token).
       styles={{

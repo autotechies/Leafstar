@@ -65,19 +65,19 @@ export interface Movement {
 const ARTICLE_SELECT =
   "id, code, name, garment, style, fabric, pattern, description, moq, lot_size, is_public, is_active, is_featured, updated_at, brand_id, brands(name, is_public), " +
   "article_colors(id, name, code, hex, sort_order, variants(id, sku, size, size_order, stock, low_stock_threshold, is_active)), " +
-  "article_images(id, color_id, thumb_url, medium_url, url, blur_data_url, width, height, sort_order)";
+  "article_images(id, color_id, thumb_url, medium_url, url, blur_data_url, width, height, sort_order, video_url)";
 
 type Row = {
   id: string; code: string; name: string; garment: string; style: string | null; fabric: string | null; pattern: string | null; description: string | null;
   moq: number; lot_size: number | null; is_public: boolean; is_active: boolean; is_featured: boolean; updated_at: string; brand_id: string;
   brands: { name: string; is_public: boolean } | null;
   article_colors: Array<{ id: string; name: string; code: string; hex: string; sort_order: number; variants: Array<{ id: string; sku: string; size: string; size_order: number; stock: number; low_stock_threshold: number; is_active: boolean }> }>;
-  article_images: Array<{ id: string; color_id: string | null; thumb_url: string; medium_url: string; url: string; blur_data_url: string | null; width: number | null; height: number | null; sort_order: number }>;
+  article_images: Array<{ id: string; color_id: string | null; thumb_url: string; medium_url: string; url: string; blur_data_url: string | null; width: number | null; height: number | null; sort_order: number; video_url?: string | null }>;
 };
 
 function toArticle(r: Row): InvArticle {
   const photo = (i: Row["article_images"][number], alt: string): Photo => ({
-    id: i.id, thumbUrl: i.thumb_url, mediumUrl: i.medium_url, url: i.url, blurDataUrl: i.blur_data_url, width: i.width ?? 1600, height: i.height ?? 2000, alt,
+    id: i.id, thumbUrl: i.thumb_url, mediumUrl: i.medium_url, url: i.url, blurDataUrl: i.blur_data_url, width: i.width ?? 1600, height: i.height ?? 2000, alt, videoUrl: i.video_url ?? null,
   });
   const colours: InvColour[] = [...r.article_colors]
     .sort((a, b) => a.sort_order - b.sort_order)

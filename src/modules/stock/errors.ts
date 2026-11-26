@@ -23,6 +23,7 @@ export function friendlyStockError(message: string | undefined): string {
     "Add at least one photo",
     "Colour not found",
     "Article not found",
+    "Brand not found",
     "Choose a size",
   ];
   const hit = known.find((k) => m.includes(k));

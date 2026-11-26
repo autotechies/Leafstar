@@ -4,7 +4,7 @@ import { requireStaff } from "@/modules/auth/session";
 import type { Database } from "@/types/database";
 
 export type BusinessSettings = Database["public"]["Tables"]["business_settings"]["Row"];
-export type Brand = Pick<Database["public"]["Tables"]["brands"]["Row"], "id" | "name" | "is_public" | "updated_at">;
+export type Brand = Pick<Database["public"]["Tables"]["brands"]["Row"], "id" | "code" | "name" | "is_public" | "updated_at">;
 export type FaqEntry = Database["public"]["Tables"]["faq_entries"]["Row"];
 
 export interface AiUsageToday {
@@ -34,7 +34,7 @@ export async function loadSettings(): Promise<SettingsData> {
 
   const [settings, brands, faqs, usage] = await Promise.all([
     supabase.from("business_settings").select("*").single(),
-    supabase.from("brands").select("id, name, is_public, updated_at").order("name"),
+    supabase.from("brands").select("id, code, name, is_public, updated_at").order("name"),
     supabase.from("faq_entries").select("*").order("sort_order").order("question"),
     supabase.from("ai_usage_daily").select("tokens, calls, failures").eq("day", indiaToday(new Date())),
   ]);

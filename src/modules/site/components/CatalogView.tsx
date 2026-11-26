@@ -1,52 +1,34 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Search, SlidersHorizontal, Shirt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ClearFiltersButton } from "@/components/ui/ClearFiltersButton";
 import { Drawer } from "@/components/ui/Modal";
 import { EmptyState, ErrorState } from "@/components/ui/Feedback";
 import { Select, TextInput } from "@/components/ui/Field";
 import { formatNumber } from "@/lib/numbers";
+import { buildFilterUrl, replaceBrowserUrl, sanitizeSearchQuery } from "@/lib/url-filters";
+import {
+  applyCatalogFilters,
+  catalogFiltersFromParams,
+  catalogFiltersToEntries,
+  countActiveCatalogFacets,
+  DEFAULT_CATALOG_FILTERS,
+  isCatalogFiltered,
+  type CatalogFilters,
+} from "../catalog-filters";
 import type { PublicArticle } from "../data";
 import { ProductCard, type ContactInfo } from "./ProductCard";
 
 /* Catalog (DESIGN.md §7): filters on the left from 1024px, in a drawer below; 2 columns on phones. */
 
-interface Filters {
-  q: string;
-  garment: string;
-  style: string;
-  fabric: string;
-  pattern: string;
-  colour: string;
-  size: string;
-  brand: string;
-  sort: "newest" | "name";
-}
-
-const empty: Filters = { q: "", garment: "", style: "", fabric: "", pattern: "", colour: "", size: "", brand: "", sort: "newest" };
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
 const unique = (values: Array<string | null>) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b));
 const opts = (values: string[]) => values.map((v) => ({ value: v, label: v }));
 
-function apply(articles: PublicArticle[], f: Filters) {
-  const q = f.q.trim().toLowerCase();
-  const list = articles.filter(
-    (a) =>
-      (!q || [a.name, a.code, a.brand, a.fabric, a.pattern, a.style].some((v) => v?.toLowerCase().includes(q))) &&
-      (!f.garment || a.garment === f.garment) &&
-      (!f.style || a.style === f.style) &&
-      (!f.fabric || a.fabric === f.fabric) &&
-      (!f.pattern || a.pattern === f.pattern) &&
-      (!f.brand || a.brand === f.brand) &&
-      (!f.colour || a.colours.some((c) => c.name === f.colour)) &&
-      (!f.size || a.sizes.includes(f.size)),
-  );
-  return f.sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-function FilterFields({ articles, f, set }: { articles: PublicArticle[]; f: Filters; set: (c: Partial<Filters>) => void }) {
+function FilterFields({ articles, f, set }: { articles: PublicArticle[]; f: CatalogFilters; set: (c: Partial<CatalogFilters>) => void }) {
   const sizes = unique(articles.flatMap((a) => a.sizes)).sort((a, b) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b));
   return (
     <div className="flex flex-col gap-4">
@@ -61,13 +43,45 @@ function FilterFields({ articles, f, set }: { articles: PublicArticle[]; f: Filt
   );
 }
 
-export function CatalogView({ articles, failed, contact, initialGarment }: { articles: PublicArticle[]; failed: boolean; contact: ContactInfo; initialGarment: string }) {
+export function CatalogView({ articles, failed, contact, initialFilters }: { articles: PublicArticle[]; failed: boolean; contact: ContactInfo; initialFilters: CatalogFilters }) {
   const router = useRouter();
-  const [f, setF] = useState<Filters>({ ...empty, garment: initialGarment });
+  const pathname = usePathname();
+  const [f, setF] = useState<CatalogFilters>(initialFilters);
+  const initialKey = JSON.stringify(initialFilters);
+  const [prevInitialKey, setPrevInitialKey] = useState(initialKey);
+  if (prevInitialKey !== initialKey) {
+    setPrevInitialKey(initialKey);
+    setF(initialFilters);
+  }
   const [drawer, setDrawer] = useState(false);
-  const set = (c: Partial<Filters>) => setF((cur) => ({ ...cur, ...c }));
-  const shown = useMemo(() => apply(articles, f), [articles, f]);
-  const active = (["garment", "style", "fabric", "pattern", "colour", "size", "brand"] as const).filter((k) => f[k]).length;
+
+  useEffect(() => {
+    const onPopState = () => {
+      setF(catalogFiltersFromParams(new URLSearchParams(window.location.search), articles));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [articles]);
+
+  const updateFilters = (next: CatalogFilters) => {
+    setF(next);
+    replaceBrowserUrl(buildFilterUrl(pathname, catalogFiltersToEntries(next)));
+  };
+
+  const set = (c: Partial<CatalogFilters>) => {
+    const next: CatalogFilters = {
+      ...f,
+      ...c,
+      q: c.q !== undefined ? sanitizeSearchQuery(c.q) : f.q,
+    };
+    updateFilters(next);
+  };
+
+  const resetAll = () => updateFilters(DEFAULT_CATALOG_FILTERS);
+
+  const shown = useMemo(() => applyCatalogFilters(articles, f), [articles, f]);
+  const activeFacets = countActiveCatalogFacets(f);
+  const filtered = isCatalogFiltered(f);
 
   if (failed) return <ErrorState description="We could not load the catalog just now. Please try again in a moment, or call us." onRetry={() => router.refresh()} />;
   if (articles.length === 0) {
@@ -79,7 +93,7 @@ export function CatalogView({ articles, failed, contact, initialGarment }: { art
       <aside aria-label="Filters" className="hidden lg:block lg:w-filters lg:shrink-0">
         <div className="card-surface sticky top-nav-lg flex flex-col gap-4 p-4">
           <FilterFields articles={articles} f={f} set={set} />
-          {active > 0 ? <Button variant="ghost" onClick={() => setF({ ...empty, q: f.q, sort: f.sort })}>Clear filters</Button> : null}
+          <ClearFiltersButton active={filtered && shown.length > 0} onClick={resetAll} />
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -89,15 +103,18 @@ export function CatalogView({ articles, failed, contact, initialGarment }: { art
               <TextInput label="Search articles" hideLabel placeholder="Search by name, code or fabric" type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} />
             </div>
             <Button variant="secondary" className="lg:hidden" icon={<SlidersHorizontal aria-hidden="true" className="size-icon" />} onClick={() => setDrawer(true)}>
-              Filters{active ? ` (${active})` : ""}
+              Filters{activeFacets ? ` (${activeFacets})` : ""}
             </Button>
           </div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p role="status" className="type-small text-fg-muted">
               {shown.length === articles.length ? `${formatNumber(shown.length)} ${shown.length === 1 ? "article" : "articles"}` : `${formatNumber(shown.length)} of ${formatNumber(articles.length)} articles`}
             </p>
-            <div className="w-40 md:w-48">
-              <Select label="Sort by" hideLabel value={f.sort} options={[{ value: "newest", label: "Newest first" }, { value: "name", label: "Name, A to Z" }]} onChange={(e) => set({ sort: e.target.value as Filters["sort"] })} />
+            <div className="flex items-center gap-2">
+              <ClearFiltersButton active={filtered} label="Reset" onClick={resetAll} />
+              <div className="min-w-button-min shrink-0">
+                <Select label="Sort by" hideLabel value={f.sort} options={[{ value: "newest", label: "Newest first" }, { value: "name", label: "Name, A to Z" }]} onChange={(e) => set({ sort: e.target.value as CatalogFilters["sort"] })} />
+              </div>
             </div>
           </div>
         </div>
@@ -106,7 +123,7 @@ export function CatalogView({ articles, failed, contact, initialGarment }: { art
             icon={Search}
             title="No articles match"
             description="Try removing a filter, or ask us. We may have what you need ready to ship."
-            action={<Button variant="secondary" onClick={() => setF(empty)}>Clear filters</Button>}
+            action={<ClearFiltersButton active variant="secondary" onClick={resetAll} />}
           />
         ) : (
           <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 xl:grid-cols-4">
@@ -124,7 +141,7 @@ export function CatalogView({ articles, failed, contact, initialGarment }: { art
         title="Filters"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setF({ ...empty, q: f.q, sort: f.sort })}>Clear</Button>
+            <Button variant="secondary" onClick={resetAll}>Clear</Button>
             <Button onClick={() => setDrawer(false)}>Show {formatNumber(shown.length)} articles</Button>
           </>
         }

@@ -58,11 +58,25 @@ export function ArticleView({ article, related, contact }: { article: PublicArti
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-7">
+        <div className="flex min-w-0 flex-col gap-3 lg:col-span-7">
           {photo ? (
-            <button type="button" aria-label="View photos large" onClick={() => setViewer(true)} className="block overflow-hidden rounded-xl focus-ring">
-              <SmartImage photo={photo} sizes="(min-width: 1024px) 58vw, 100vw" priority />
-            </button>
+            photo.videoUrl ? (
+              <div className="relative aspect-4/5 w-full overflow-hidden rounded-xl border border-border bg-chrome">
+                <video
+                  key={photo.videoUrl}
+                  src={photo.videoUrl}
+                  poster={photo.mediumUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="size-full object-contain"
+                />
+              </div>
+            ) : (
+              <button type="button" aria-label="View photos large" onClick={() => setViewer(true)} className="block overflow-hidden rounded-xl focus-ring">
+                <SmartImage photo={photo} sizes="(min-width: 1024px) 58vw, 100vw" priority />
+              </button>
+            )
           ) : (
             <div role="img" aria-label={`${article.name}: photo to be added`} className="flex aspect-4/5 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border-strong bg-surface-2 text-fg-muted">
               <Shirt aria-hidden="true" className="size-icon-lg" />
@@ -70,10 +84,10 @@ export function ArticleView({ article, related, contact }: { article: PublicArti
             </div>
           )}
           {photos.length > 1 ? (
-            <ul className="flex gap-2 overflow-x-auto" aria-label="More photos">
+            <ul className="flex gap-2 overflow-x-auto" aria-label="More photos and videos">
               {photos.map((p, i) => (
                 <li key={p.id} className="w-24 shrink-0">
-                  <button type="button" aria-label={`Show photo ${i + 1}`} aria-current={i === pi} onClick={() => setPi(i)} className={cx("block w-full overflow-hidden rounded-md border-2 focus-ring", i === pi ? "border-gold" : "border-transparent")}>
+                  <button type="button" aria-label={p.videoUrl ? `Show video ${i + 1}` : `Show photo ${i + 1}`} aria-current={i === pi} onClick={() => setPi(i)} className={cx("block w-full overflow-hidden rounded-md border-2 focus-ring", i === pi ? "border-gold" : "border-transparent")}>
                     <SmartImage photo={p} sizes="96px" />
                   </button>
                 </li>
@@ -82,7 +96,7 @@ export function ArticleView({ article, related, contact }: { article: PublicArti
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-6 lg:col-span-5">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
           <div className="lg:sticky lg:top-nav-lg lg:flex lg:flex-col lg:gap-6">
             <div className="flex flex-col gap-2">
               <p className="type-caption text-gold-text">{article.code}</p>

@@ -57,7 +57,7 @@ function anonClient() {
   return createClient<Database>(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-type RawPhoto = { thumb: string; medium: string; large: string; blur: string | null; w: number | null; h: number | null };
+type RawPhoto = { thumb: string; medium: string; large: string; blur: string | null; w: number | null; h: number | null; video?: string | null };
 
 function toPhotos(raw: Json | null, alt: string): Photo[] {
   if (!Array.isArray(raw)) return [];
@@ -72,6 +72,7 @@ function toPhotos(raw: Json | null, alt: string): Photo[] {
       width: p.w ?? 1600,
       height: p.h ?? 2000,
       alt,
+      videoUrl: p.video ?? null,
     }));
 }
 

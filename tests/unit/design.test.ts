@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { colourTokens, contrastPairs } from "@/lib/tokens";
 import { contrastRatio } from "@/lib/contrast";
 
-const css = readFileSync(join(__dirname, "..", "..", "src", "app", "globals.css"), "utf8");
+const css = readFileSync(join(__dirname, "..", "..", "src", "app", "globals.css"), "utf8").replace(/\r\n/g, "\n");
 
 function cssValue(theme: "light" | "dark", token: string): string | undefined {
   const block = theme === "light" ? css.slice(css.indexOf(':root,\n[data-theme="light"]'), css.indexOf('[data-theme="dark"] {')) : css.slice(css.indexOf('[data-theme="dark"] {'));

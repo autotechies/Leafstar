@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: "Inventory" };
 
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [data, params] = await Promise.all([loadInventory(), searchParams]);
-  return <InventoryList articles={data.articles} brands={data.brands} initial={filtersFromParams(params)} />;
+  const brandIds = new Set(data.brands.map((b) => b.id));
+  return <InventoryList articles={data.articles} brands={data.brands} initial={filtersFromParams(params, brandIds)} />;
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -71,10 +71,13 @@ export function stepProblems(d: Draft, step: number): Record<string, string> {
   const out: Record<string, string> = {};
   if (step === 0) {
     if (!garmentInfo(d.garment)) out["article.garment"] = "Choose Shirt or Pant";
-    if (!ARTICLE_CODE.test(d.code.trim().toUpperCase())) out["article.code"] = "Format: LS-SH-0101 (shirt) or LS-PN-0101 (pant)";
+    const upperCode = d.code.trim().toUpperCase();
+    if (!ARTICLE_CODE.test(upperCode)) out["article.code"] = "Format: <BRAND>-SH-0001 (shirt) or <BRAND>-PN-0001 (pant)";
     else {
       const info = garmentInfo(d.garment);
-      if (info && !d.code.trim().toUpperCase().startsWith(`LS-${info.typeCode}-`)) out["article.code"] = `A ${info.label.toLowerCase()} code starts with LS-${info.typeCode}-`;
+      if (info && !new RegExp(`^[A-Z][A-Z0-9]{1,3}-${info.typeCode}-\\d{4,6}$`).test(upperCode)) {
+        out["article.code"] = `A ${info.label.toLowerCase()} code must use -${info.typeCode}- (e.g. RW-${info.typeCode}-0001)`;
+      }
     }
     if (d.name.trim().length < 2) out["article.name"] = "Give the article a name";
     if (!d.brandId) out["article.brandId"] = "Choose a brand";

@@ -30,7 +30,7 @@ const rules = [
 
 const problems = [];
 for (const file of walk(srcDir).filter((f) => /\.(tsx?|css)$/.test(f))) {
-  const rel = relative(root, file).replace(/\\/g, "/");
+  const rel = relative(root, file).replaceAll("\\", "/");
   if (exempt.has(rel)) continue;
   const lines = readFileSync(file, "utf8").split("\n");
   lines.forEach((line, i) => {

@@ -34,7 +34,7 @@ export function EnquiryView({ contact }: { contact: ContactInfo }) {
   return (
     <div className="grid gap-8 lg:grid-cols-12">
       {done ? null : (
-        <ul className="flex flex-col gap-4 lg:col-span-7">
+        <ul className="flex min-w-0 flex-col gap-4 lg:col-span-7">
           {items.map((i) => {
             const qty = i.quantity ?? 0;
             return (
@@ -82,7 +82,7 @@ export function EnquiryView({ contact }: { contact: ContactInfo }) {
           })}
           </ul>
       )}
-      <div className={done ? "lg:col-span-12" : "lg:col-span-5"}>
+      <div className={done ? "min-w-0 lg:col-span-12" : "min-w-0 lg:col-span-5"}>
         <Card className="lg:sticky lg:top-nav-lg">
           {done ? null : (
             <div className="mb-4 flex flex-col gap-1">

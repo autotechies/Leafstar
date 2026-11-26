@@ -46,6 +46,8 @@ async function shrinkPhoto(file: File): Promise<{ ok: true; dataUrl: string } | 
 
 const VISITOR_KEY = "ls-visitor-v1";
 const REMEMBER_KEY = "ls-chat-remember-v1";
+const SESSION_KEY = "ls-chat-session-v1";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readStore(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -53,9 +55,15 @@ function readStore(key: string): string | null {
 function writeStore(key: string, value: string | null) {
   try { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value); } catch { /* storage blocked: the chat still works for this visit */ }
 }
+function readSessionStore(key: string): string | null {
+  try { return window.sessionStorage.getItem(key); } catch { return null; }
+}
+function writeSessionStore(key: string, value: string | null) {
+  try { if (value === null) window.sessionStorage.removeItem(key); else window.sessionStorage.setItem(key, value); } catch { /* storage blocked: the chat still works for this visit */ }
+}
 function visitorId(): string {
   const existing = readStore(VISITOR_KEY);
-  if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
+  if (existing && UUID_RE.test(existing)) return existing;
   const fresh = crypto.randomUUID();
   writeStore(VISITOR_KEY, fresh);
   return fresh;
@@ -109,11 +117,45 @@ export function ChatWidget({ whatsapp }: { whatsapp: string | null }) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const [forgotten, setForgotten] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [showRememberPrompt, setShowRememberPrompt] = useState(false);
+
+  const chooseRemember = useCallback((value: boolean) => {
+    setRemember(value);
+    writeStore(REMEMBER_KEY, value ? "1" : "0");
+    setShowRememberPrompt(false);
+  }, []);
 
   const openPanel = useCallback((code: string | null) => {
     setArticleCode(code);
-    setRemember(readStore(REMEMBER_KEY) === "1");
+    const savedRemember = readStore(REMEMBER_KEY);
+    setRemember(savedRemember === "1");
+    setShowRememberPrompt(savedRemember === null);
     setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    const savedVisitor = readStore(VISITOR_KEY);
+    const savedSession = readSessionStore(SESSION_KEY);
+    if (!savedVisitor || !UUID_RE.test(savedVisitor) || !savedSession || !UUID_RE.test(savedSession)) return;
+
+    sessionId.current = savedSession;
+    let cancelled = false;
+    void fetch(`/api/chat?visitorId=${encodeURIComponent(savedVisitor)}&sessionId=${encodeURIComponent(savedSession)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; found?: boolean; messages?: Array<{ id: string; role: "user" | "assistant"; content: string }> } | null) => {
+        if (cancelled || !data?.ok) return;
+        if (!data.found) {
+          writeSessionStore(SESSION_KEY, null);
+          sessionId.current = null;
+          return;
+        }
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          const restored: Message[] = data.messages.map((m) => ({ id: m.id, role: m.role, text: m.content }));
+          setMessages((prev) => (prev.length === 1 && prev[0]?.id === "hello" ? [{ id: "hello", role: "assistant", text: GREETING }, ...restored] : prev));
+        }
+      })
+      .catch(() => { /* keep default greeting if offline */ });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -146,7 +188,10 @@ export function ChatWidget({ whatsapp }: { whatsapp: string | null }) {
         });
         const data = (await response.json().catch(() => null)) as { ok?: boolean; reply?: string; sessionId?: string; error?: string; products?: ChatProduct[]; similar?: boolean; quickReplies?: string[] } | null;
         if (response.ok && data?.ok && data.reply) {
-          if (data.sessionId) sessionId.current = data.sessionId;
+          if (data.sessionId) {
+            sessionId.current = data.sessionId;
+            writeSessionStore(SESSION_KEY, data.sessionId);
+          }
           setMessages((m) => [...m, { id: crypto.randomUUID(), role: "assistant", text: data.reply as string, products: data.products?.length ? data.products : undefined, similar: data.similar, quickReplies: data.quickReplies?.length ? data.quickReplies : undefined }]);
         } else {
           const rate = response.status === 429;
@@ -170,8 +215,10 @@ export function ChatWidget({ whatsapp }: { whatsapp: string | null }) {
     }
     writeStore(VISITOR_KEY, null);
     writeStore(REMEMBER_KEY, null);
+    writeSessionStore(SESSION_KEY, null);
     sessionId.current = null;
     setRemember(false);
+    setShowRememberPrompt(false);
     setMessages([{ id: "hello", role: "assistant", text: GREETING, quickReplies: START_CHIPS }]);
     setForgotten(true);
   }
@@ -232,6 +279,16 @@ export function ChatWidget({ whatsapp }: { whatsapp: string | null }) {
         }
       >
         <div className="flex flex-col gap-4">
+          {showRememberPrompt && !forgotten ? (
+            <div role="region" aria-label="Remember your details" className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3">
+              <p className="type-small font-semibold text-fg">Remember your details for next time?</p>
+              <p className="type-caption text-fg-muted">Save your name and what you are looking for to help you faster on future visits.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="primary" onClick={() => chooseRemember(true)}>Yes, remember</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => chooseRemember(false)}>No thanks</Button>
+              </div>
+            </div>
+          ) : null}
           <ul className="flex flex-col gap-3" aria-live="polite" aria-label="Conversation">
             {messages.map((m, index) => (
               <li key={m.id} className={cx("flex flex-col gap-3", m.role === "user" ? "ml-8 items-end" : "mr-8 items-start")}>
@@ -271,7 +328,7 @@ export function ChatWidget({ whatsapp }: { whatsapp: string | null }) {
           <Checkbox
             label="Remember my details next time"
             checked={remember}
-            onChange={(e) => { setRemember(e.target.checked); writeStore(REMEMBER_KEY, e.target.checked ? "1" : "0"); }}
+            onChange={(e) => chooseRemember(e.target.checked)}
           />
           <p className="type-small text-fg-muted">Off by default. If you tick this, we keep what you tell us (like your name and what you sell) to help you faster.</p>
           <div className="flex flex-col items-start gap-2 border-t border-border pt-4">

@@ -15,12 +15,25 @@ import { ActionForm } from "@/components/ui/ActionForm";
 
 function AddBrandForm() {
   const [state, action, pending] = useSaveAction(addBrand);
-  // React resets the form after each submit; after a refused one, defaultValue puts the typed name back.
+  // React resets the form after each submit; after a refused one, defaultValue puts the typed values back.
   return (
     <form action={action} className="flex flex-col gap-3 rounded-md bg-surface-2 p-4" noValidate>
-      <TextInput label="New brand" name="name" defaultValue={state.status === "error" ? state.values?.name : ""} error={state.fieldErrors?.name} />
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="md:col-span-2">
+          <TextInput label="New brand" name="name" defaultValue={state.status === "error" ? state.values?.name : ""} error={state.fieldErrors?.name} />
+        </div>
+        <TextInput
+          label="Brand code"
+          name="code"
+          placeholder="Auto (e.g. RW)"
+          maxLength={4}
+          defaultValue={state.status === "error" ? state.values?.code : ""}
+          error={state.fieldErrors?.code}
+          helper="2–4 chars for product IDs"
+        />
+      </div>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Checkbox name="is_public" label="Show on website" />
+        <Checkbox name="is_public" label="Public brand (allow its products on website)" />
         <Button type="submit" variant="secondary" loading={pending}>
           Add brand
         </Button>
@@ -41,14 +54,14 @@ function RenameBrand({ brand, onClose }: { brand: Brand; onClose: () => void }) 
     <Modal
       open
       onClose={onClose}
-      title="Rename brand"
+      title="Edit brand"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" form={formId} loading={pending}>
-            Save name
+            Save brand
           </Button>
         </>
       }
@@ -56,7 +69,16 @@ function RenameBrand({ brand, onClose }: { brand: Brand; onClose: () => void }) 
       <ActionForm id={formId} action={action} className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="id" value={brand.id} />
         <input type="hidden" name="original_name" value={brand.name} />
+        <input type="hidden" name="original_code" value={brand.code} />
         <TextInput label="Brand name" name="name" defaultValue={state.values?.name ?? brand.name} error={state.fieldErrors?.name} autoFocus />
+        <TextInput
+          label="Brand code"
+          name="code"
+          maxLength={4}
+          defaultValue={state.values?.code ?? brand.code}
+          error={state.fieldErrors?.code}
+          helper="Used as the prefix for new product IDs (e.g. RW-SH-0001). Existing product IDs stay unchanged."
+        />
         {state.status === "error" && state.message ? <FormMessage tone="error">{state.message}</FormMessage> : null}
       </ActionForm>
     </Modal>
@@ -115,12 +137,13 @@ function BrandRow({ brand, onRename, onDelete }: { brand: Brand; onRename: () =>
     <li className="flex flex-col gap-3 py-4 md:flex-row md:items-center md:gap-6">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="truncate type-body font-semibold">{brand.name}</span>
+        <span className="shrink-0 rounded-sm bg-surface-2 px-2 py-1 font-mono type-caption text-gold-text">{brand.code}</span>
         <StatusBadge status={shown ? "live" : "hidden"} />
       </div>
-      <Switch label="Show on website" checked={shown} onChange={toggle} disabled={pending} className="md:w-sidebar" />
+      <Switch label="Public brand" description="Allow its products on the website" checked={shown} onChange={toggle} disabled={pending} className="md:w-sidebar" />
       <div className="flex gap-2">
         <Button variant="ghost" size="sm" onClick={onRename} icon={<Pencil aria-hidden="true" className="size-icon-sm" />}>
-          Rename
+          Edit
         </Button>
         <Button variant="ghost" size="sm" onClick={onDelete} icon={<Trash2 aria-hidden="true" className="size-icon-sm" />}>
           Delete

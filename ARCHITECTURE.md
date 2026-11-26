@@ -1,6 +1,6 @@
 # LEAF STAR — Architecture and technical reference
 
-Companion to `HANDOFF.md` (status and history), `AGENTS.md` (rules), `DESIGN.md` (look) and `BUILD_PLAN.md` (steps). This file explains **how the system is built**: the database, the security model, and how data moves for each feature. It was written from the SQL migrations and the code (8 Nov 2026). When code and this file disagree, the code and the migrations win; fix this file.
+Companion to `HANDOFF.md` (status and history), `AGENTS.md` (rules), `DESIGN.md` (look) and `BUILD_PLAN.md` (steps). This file explains **how the system is built**: the database, the security model, and how data moves for each feature. Updated 26 Nov 2026 from the SQL migrations (`schema.sql` through `017_article_videos.sql`) and the codebase. When code and this file disagree, the code and the migrations win; fix this file.
 
 ---
 
@@ -24,8 +24,9 @@ Three ways code reaches the database, and which one to use:
 - `profiles(id → auth.users, full_name, role app_role, is_active)`. Roles: `owner, manager, warehouse, sales, accounts`. Only `owner`/`manager` pass `is_admin()` today; other roles are reserved for later phases.
 - `is_admin()` (security definer): true only for an active owner/manager **and**, once the user has switched on two-step login, only when the session has passed the second step (`aal2`) — enforced in the database (migration 004), so a stolen password cannot call the API directly.
 - `bootstrap_owner(email, name)` makes the first user the owner (refuses if an owner exists).
-- App side: `requireStaff()` in `src/modules/auth/session.ts` (`lookupStaff()` is cached per request and calls `supabase.auth.getUser()`, which checks the session with Supabase rather than trusting the cookie). Every admin page and action calls it next to its data, because Next renders layouts and pages in parallel.
-- `src/proxy.ts`: redirects signed-out `/admin/*` to the login, and closes `/dev/*` in production unless `ALLOW_DEV_PAGES=1`.
+- App side: `requireStaff()` in `src/modules/auth/session.ts` (`lookupStaff()` is cached per request and calls `supabase.auth.getUser()`, which checks the session with Supabase rather than trusting the cookie). Every admin page and action calls it next to its data, because Next renders layouts and pages in parallel. Signed-in users with TOTP enabled who have not verified step 2 are redirected to `/admin/login/verify`; inactive/non-staff accounts go to `/admin/no-access`.
+- `POST /auth/signout` (`src/app/auth/signout/route.ts`): performs global Supabase sign-out, expires all Supabase auth/session cookies, and emits `Cache-Control: no-store` plus `Clear-Site-Data: "cache", "storage"`.
+- `src/proxy.ts`: redirects signed-out `/admin/*` to `/admin/login`, adds strict `Cache-Control: no-store` headers on `/admin/*` (matched in `next.config.ts`), and closes `/dev/*` in production unless `ALLOW_DEV_PAGES=1`.
 
 ## 3. Database reference
 Postgres 16-style Supabase. Extensions: `pg_trgm`. Enums: `app_role, article_category (upperwear|lowerwear), article_source, contact_role, movement_reason (production|sale|adjustment|return|undo|opening), bill_status (draft|applied|undone), scan_status (queued|processing|extracted|failed), lead_source, lead_stage (new|contacted|quoted|negotiation|won|lost), activity_kind, inbox_kind, inbox_status (unanswered|handled|dismissed), inbox_via`.
@@ -38,7 +39,7 @@ Postgres 16-style Supabase. Extensions: `pg_trgm`. Enums: `app_role, article_cat
 | `brands` | `name` unique ignoring case (004). `is_public=false` brands are hidden everywhere public. |
 | `articles` | One per design. `code` unique uppercase (`LS-SH-0101`), category, garment (Shirt/Pant), style, brand, fabric, pattern, description, `moq` (default 50), `lot_size` (nullable; null = any quantity ≥ moq), `hsn_code`, `source`, `is_public`, `is_featured`, `is_active` (false = archived), `wholesale_price` (admin only, filled by a future costing module). Trigger `enforce_publish_rules` (003): cannot be public unless it has ≥1 colour and every colour has ≥1 photo. |
 | `article_colors` | name, 3-letter `code`, `hex`, `sort_order`; unique per article by code and by name. Deleting a colour deletes its photos; a colour with stock history cannot be deleted (ledger protects it). |
-| `article_images` | Processed photo: `thumb_url, medium_url, url (large), blur_data_url, width, height, sort_order`; `color_id` null = general photo. |
+| `article_images` | Processed photo (and optional video): `thumb_url, medium_url, url (large), blur_data_url, width, height, sort_order`, plus `video_url` (`017_article_videos.sql`, working tree); `color_id` null = general media. |
 | `variants` | **article + colour + size** — the unit of stock. `sku` unique (`LS-SH-0101-NVY-M`), `stock` (cached, ≥0, maintained by trigger), `low_stock_threshold` (default 10), `last_movement_at`, `is_active`, `size_order`. Unique (colour, size). |
 | `batches` | Production batch (`code` unique, `produced_on`, notes). Every production entry names a batch. |
 | `stock_movements` | **The ledger.** `qty_change` (+/−, never 0), `reason`, `bill_id`, `batch_id`, `reverses_movement_id`, `note` (required for `adjustment`), `created_by`. Append-only (trigger `block_append_only`); trigger `apply_stock_movement` keeps `variants.stock` in sync. View `stock_by_location` (security_invoker). |
@@ -55,7 +56,7 @@ Postgres 16-style Supabase. Extensions: `pg_trgm`. Enums: `app_role, article_cat
 ### 3.3 Contacts, CRM, inbox, visitors, chat
 | Table | Purpose |
 |---|---|
-| `contacts` | People and companies in one table (buyer/supplier/worker/employee roles array). Phone digits-only, unique when present; `gstin`, `credit_limit`, `payment_terms_days` for the later money phase. |
+| `contacts` | People and companies in one table (buyer/supplier/worker/employee roles array). Phone digits-only, unique when present; `gstin`, `credit_limit`, `payment_terms_days`; plus (`016_customer_intelligence.sql`) `customer_tier` (`vip_wholesaler`, `active_retailer`, `sample_buyer`, `at_risk`, `payment_risk`, `new_prospect`), `ai_profile` (jsonb), `last_evaluated_at`, and `tags` (text[]). |
 | `leads` | `phone` (digits, 11–13 incl. 91), source, stage, message, `quoted_amount`, `lost_reason`, `next_follow_up`. **Unique index: one open lead per phone** (stage not won/lost). |
 | `lead_items` | Articles (optional colour, quantity in pieces) a lead asked about. |
 | `lead_activities` | Timeline: note, call, whatsapp, stage_change, enquiry, quote, follow_up (+ `meta`). |
@@ -73,7 +74,7 @@ Postgres 16-style Supabase. Extensions: `pg_trgm`. Enums: `app_role, article_cat
 `audit_log` (append-only; row triggers on articles, brands, contacts, leads, bills, business_settings, profiles, locations, and variants for non-stock changes) · `rate_limits(key, window_start, hits)` (no policies; service only) · `ai_usage` (feature bill_scan/chat/other, model, tokens, ok, error, ref_id) with view `ai_usage_daily` and function `ai_allowed()`.
 
 ### 3.5 The only public surface
-- View **`public_catalog`**: public + active articles whose brand is public and whose total stock > 0. Returns code, name, category, garment, style, brand, fabric, pattern, description, moq, lot_size, featured, `sizes` (only sizes with stock), `colors` (only colours with stock, each with its in-stock sizes and photo set), general `images`, and `availability` (`in_stock` or `low_stock` when total < moq). **No prices, no exact stock.**
+- View **`public_catalog`**: public + active articles whose brand is public and whose total stock > 0. Returns code, name, category, garment, style, brand, fabric, pattern, description, moq, lot_size, featured, `sizes` (only sizes with stock), `colors` (only colours with stock, each with its in-stock sizes and photo/video set), general `images` (with optional `video` field from `017`), and `availability` (`in_stock` or `low_stock` when total < moq). **No prices, no exact stock.**
 - View **`public_settings`**: business name, tagline, phone, whatsapp, email, address, city, instagram (not alert_email, not GSTIN).
 - `anon` has **no** table access; migration 011 revokes write rights on those two views and sets default privileges so new objects start closed. Never loosen the views in app code.
 - Storage: `article-images`, `site-media` public (read by link, listing closed in 003); `bills`, `image-staging`, `chat-images` private.
@@ -99,6 +100,10 @@ Postgres 16-style Supabase. Extensions: `pg_trgm`. Enums: `app_role, article_cat
 | `orphan_image_folders`, `forget_image_folders` | 005 | maintenance | Find/forget unused processed photos. |
 | `article_delete_report(article)` | 013 | Delete dialog | Read-only: what deleting would remove (colours, photos, stock entries, pieces) and the plain-English reasons it must be kept (bill lines, leads, sale/return entries). |
 | `delete_article(article, updated_at)` | 013 | Delete dialog | Re-checks the report, then in one transaction releases photo files for cleanup, removes the owner's own ledger rows (the only permitted ledger delete: flag `leafstar.ledger_purge` + `is_admin()` checked by `ledger_guard()`), writes them to `audit_log`, removes now-empty batches, and deletes the article (colours, variants, photo rows cascade). |
+| `briefing_counts(p_since)` | 015 | Owner assistant | Counts new inbox items, leads, buyers, chat visitors, unanswered questions and failed bill scans since `p_since` (security invoker). |
+| `save_customer_ai_profile(...)` | 016 | Buyer dossier AI | Saves Gemini customer evaluation (`customer_tier`, `ai_profile`, `tags`, `last_evaluated_at`) to `contacts` (staff only). |
+| `bulk_upsert_buyers(p_buyers)` | 016 | Buyers import | Atomically inserts or merges buyers by normalised phone from `.xlsx`/`.csv`/`.tsv` imports (staff only). |
+| `create_article_full`, `add_colour`, `set_colour_photos` | 017 *(wt)* | Stock / Inventory | Updated in `017_article_videos.sql` to persist optional `video_url` alongside processed poster images. |
 | `is_admin()`, `bootstrap_owner()` | schema/004 | everywhere | See section 2. |
 
 ### 3.7 Row Level Security in one paragraph
@@ -116,7 +121,7 @@ Every business table has RLS on, with a single policy `admin_all` (`is_admin()`)
 ## 5. Data flows (step by step)
 
 ### 5.1 Stock in (Add Stock / New article / Excel import)
-1. Browser uploads photos straight to Storage via a signed URL (`/api/uploads/sign`), then `/api/images/process` downloads, rotates, strips EXIF, converts HEIC, makes thumb/medium/large WebP + blur placeholder, saves them, records `image_uploads`.
+1. Browser uploads photos straight to Storage via a signed URL (`/api/uploads/sign`), then `/api/images/process` downloads, rotates, strips EXIF, converts HEIC, makes thumb/medium/large WebP + blur placeholder, saves them, records `image_uploads`. For **article/colour videos** (`017_article_videos.sql`, working tree), `uploadVideo()` (`src/modules/images/upload.ts`) captures a browser poster frame, processes that poster through `/api/images/process` to obtain thumbnails and a folder, then signs and uploads the video (MP4/WebM/MOV, ≤ 100 MB) straight to `article-images/<folder>/video.<ext>`.
 2. Form → `createArticleAction` / `addStockAction` / `commitImportAction` → one DB function (3.6) → rows in `stock_movements` (`production`, with batch) → trigger updates `variants.stock`.
 3. UI shows a 15-second Undo toast → `undoStockEntryAction` → `undo_batch`.
 3b. Delete (Inventory detail): `checkArticleDeleteAction` → `article_delete_report`; the owner types the article code; `deleteArticleAction` re-checks on the server and calls `delete_article`. Blocked by any bill line, lead, or sale/return entry (Archive instead).
@@ -128,7 +133,8 @@ Every business table has RLS on, with a single policy `admin_all` (`is_admin()`)
 2. `handleLead()` (`src/modules/site/leads.ts`): same-origin check → body ≤ 20 KB → DB rate limit (default 6 per 10 min per route+IP) → hidden "website" bot-trap field → zod → `create_lead` (one transaction).
 3. `create_lead` joins the open lead for that phone or creates it, adds `lead_items`, a timeline activity and an `inbox_items` row; the response never says whether the phone was already known.
 4. `after()` → `notifyOwner()` → Resend email to `alert_email` + web push to every `push_subscriptions` row. Realtime updates the sidebar badge and Inbox live.
-5. Owner handles it in the Inbox (call/WhatsApp then "Mark as handled?") via `handle_inbox_items`; the lead sits on the CRM board; `move_lead` through New → Contacted → Quoted → Negotiation → Won/Lost. **Won** creates or links a `contacts` buyer (Buyers directory shows pieces bought; value only when bills carry a total).
+5. Owner handles it in the Inbox (call/WhatsApp then "Mark as handled?") via `handle_inbox_items`; the lead sits on the CRM board; `move_lead` through New → Contacted → Quoted → Negotiation → Won/Lost. **Won** creates or links a `contacts` buyer.
+6. **CRM Customer Intelligence & Buyer Dossier (`016`)**: `/admin/crm/buyers/[id]` (`BuyerDossierView`) aggregates bills, purchased articles, average lot size, days since last purchase, and timeline. `evaluateCustomerAiAction` runs Gemini (`src/modules/crm/ai.ts`) to produce a tier (`vip_wholesaler`, `active_retailer`, `sample_buyer`, `at_risk`, `payment_risk`, `new_prospect`), "Buying DNA", recommended action, risk assessment, and tags, persisted via `save_customer_ai_profile`. `BuyerImportModal` (`src/modules/crm/importer.ts`) parses `.xlsx`/`.csv`/`.tsv` files and calls `bulk_upsert_buyers` (sample files in `public/sample-buyers.csv` and `public/sample-buyers.xlsx`).
 
 ### 5.3 Bill scanning
 1. Scan page uploads files to the private `bills` bucket (`/api/bills/sign`), `createScanJobsAction` creates `bill_scan_jobs` (duplicate files flagged by SHA-256 hash).
@@ -157,10 +163,10 @@ Chats screen: one row per visitor (`loadChats`), thread built by `loadVisitorCha
 `generate({feature, refId, system, parts, jsonSchema, temperature, maxOutputTokens, timeoutMs})`: errors with `AiUnavailableError` (`not-configured` when key/model missing, `paused-or-budget`, `failed`); checks `ai_allowed()`; up to 4 attempts with growing back-off for 429/503/500; default timeout 55 s (abort); writes `ai_usage` for every call (ok or error text). A fake `GeminiTransport` can be injected in tests. `npm run ai:check` (`scripts/ai-check.mjs`) tests a real call and lists models that answer.
 
 ### 5.6 Owner alerts and the phone app
-`notifyOwner({title, body})` (`src/modules/notify/notify.ts`): email via Resend to `business_settings.alert_email` (needs `RESEND_API_KEY`, `RESEND_FROM`) and web push via `web-push` + VAPID to `push_subscriptions` (invalid subscriptions removed). Both are optional: without keys the Inbox still fills and updates live. PWA: `src/app/manifest.ts`, `public/sw.js`, icons in `public/icons` (currently upscaled from the small logo mark). iPhone push works only from the home-screen app (iOS 16.4+). `/api/push/subscribe` stores a device registration.
+`notifyOwner({title, body})` (`src/modules/notify/notify.ts`): email via Resend to `business_settings.alert_email` (needs `RESEND_API_KEY`, `RESEND_FROM`) and web push via `web-push` + VAPID to `push_subscriptions` (invalid subscriptions removed). Both are optional: without keys the Inbox still fills and updates live. PWA: `src/app/manifest.ts`, `public/sw.js`, icons in `public/icons` (currently upscaled from the small logo mark). iPhone push works only from the home-screen app (iOS 16.4+). `/api/push/subscribe` stores a device registration. `scripts/test-notify.mjs` diagnoses VAPID config and dispatches test pushes to registered devices.
 
-### 5.7 Dashboard and search
-`src/modules/dashboard/queries.ts` computes everything in SQL/TS from the ledger and tables (needs-attention list, KPIs, stock flow, stock by article, size/colour spread, restock-first by days of cover, demand vs stock, slow movers (30+ days), recent movements, data check, AI use today). Sales widgets show "not enough sales yet" instead of inventing numbers. `src/modules/search`: global admin search by SKU/article/contacts with a results page.
+### 5.7 Dashboard, Product 360 and search
+`src/modules/dashboard/queries.ts` computes everything in SQL/TS from the ledger and tables (needs-attention list, KPIs, stock flow, stock by article, size/colour spread, restock-first by days of cover, demand vs stock, slow movers (30+ days), recent movements, data check, AI use today). Sales widgets show "not enough sales yet" instead of inventing numbers. `src/modules/inventory/product360.ts` (`loadProduct360`) computes produced/sold/returned/adjustment/current stock totals, 60-day dead-stock warnings, and itemized buyer purchase history for both `ArticleDetail` and `/admin/search`. `src/modules/search` searches articles (with Product 360 on exact match), variant SKUs, leads, buyers (with purchase summaries), and bills.
 
 ### 5.8 Daily maintenance (`/api/cron/maintenance`, schedule in `vercel.json`: 21:30 UTC = 03:00 IST)
 Requires header with `CRON_SECRET`. Runs, each independently: `unused-photos` (orphan processed photos > 1 day), `unfinished-uploads` (staging files > 1 day), `rate-limit-counters`, `bill-scans` (reset stuck jobs, read up to 3 queued), `chat-photos` (delete chat photos older than 30 days; message text stays). Returns a per-task report.
@@ -174,7 +180,7 @@ Requires header with `CRON_SECRET`. Runs, each independently: `unused-photos` (o
 - Known accepted risk: `npm audit` shows 10 moderate findings (2 runtime through `exceljs → uuid`, 8 dev tooling), documented.
 
 ## 7. Testing and build tooling
-- `npx vitest run tests/unit` (86 pass, 1 skipped = the 50-question chat eval; run with `RUN_CHAT_EVAL=1` and a real key). DB tests apply `schema.sql` + all migrations to a throwaway Postgres and test the ledger, apply/undo, undo-once, no-oversell, atomic Add Stock, publish rules, public-view hiding, `anon` blocked, and the 011 security baseline.
+- `npx vitest run tests/unit`: 15 unit test suites (including `videos.test.ts`; `chat-eval.test.ts` is the 50-question chat eval, skipped unless `RUN_CHAT_EVAL=1` and a real key is set). DB tests (`tests/db/`) apply `schema.sql` + all migrations to a throwaway Postgres and test the ledger, apply/undo, undo-once, no-oversell, atomic Add Stock, publish rules, public-view hiding, `anon` blocked, `delete_article`, and the 011 security baseline.
 - `scripts/e2e.mjs`: starts `scripts/local-supabase.mjs` (real Supabase Auth "GoTrue" binary + PostgREST on a fresh DB; Storage, Realtime and email are **not** part of it), builds and starts the app, runs Playwright (projects: chromium, phone, admin-flows, admin-stock, admin-visual), then tears down. Needs `DATABASE_URL`, `PW_CHROMIUM_PATH`; use `--workers=1`; never run `npm run build` at the same time.
 - `npm run build:preview` (`scripts/build-preview.mjs`): static export of the public routes + `/dev` pages for GitHub Pages (cacheComponents off, no admin).
 - CI (GitHub Actions): lint, type-check, tests, build on every push.
@@ -182,5 +188,5 @@ Requires header with `CRON_SECRET`. Runs, each independently: `unused-photos` (o
 ## 8. Extension points (roadmap, not built)
 Manufacturing (stages on `batches`, wastage), expenses/costing (fills `wholesale_price`, attaches to batches/contacts), employees and role-specific RLS (never assume "owner = any logged-in user"), sales depth (quotes, orders, GST invoices, credit using `contacts.credit_limit/payment_terms_days`), intelligence layer over permission-checked read-only views, QR labels/WhatsApp automation. Rules: every new table gets RLS in its own migration, closed to anon; never edit an applied migration; keep the ledger, `batches`, `contacts`, `locations`, `audit_log` as the backbone.
 
-## 9. Known gaps (as of 8 Nov 2026)
-Visitor page-view tracking and "welcome back"; Inbox "Anonymous" tab and bulk bar; error alerting beyond logs (Sentry); nonce-based CSP; Step 13 (Vercel deployment); Gemini model availability on the owner's free key is unresolved (see HANDOFF §8).
+## 9. Known gaps (as of 26 Nov 2026)
+Working-tree `017_article_videos.sql` + UI polish awaiting verification/commit; visitor page-view tracking and "welcome back"; Inbox "Anonymous" tab and bulk bar; error alerting beyond logs (Sentry); nonce-based CSP; Step 13 (Vercel deployment); Gemini free-tier model reliability on the owner's key (`ai:check` / `gem.mjs`).

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, Shirt, Sparkles } from "lucide-react";
+import { Check, Maximize2, Plus, Shirt, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/Badge";
 import { SizeChip, SwatchRow } from "@/components/ui/Product";
@@ -66,16 +66,26 @@ export function ProductCard({ article, contact, priority = false }: { article: P
   return (
     <article className="card-surface flex h-full flex-col overflow-hidden">
       <div className="relative">
+        <Link href={`/catalog/${article.code}`} aria-label={`View ${article.name}${colour ? ` in ${colour.name}` : ""}`} className="block w-full focus-ring">
+          {photos.length > 0 ? (
+            <SmartImage photo={photos[0]} sizes="(min-width: 1440px) 360px, (min-width: 768px) 33vw, 100vw" priority={priority} />
+          ) : (
+            <div role="img" aria-label={`${article.name}: photo to be added`} className="flex aspect-4/5 w-full flex-col items-center justify-center gap-2 bg-surface-2 text-fg-muted">
+              <Shirt aria-hidden="true" className="size-icon-lg" />
+              <span className="type-caption">Photo to be added</span>
+            </div>
+          )}
+        </Link>
         {photos.length > 0 ? (
-          <button type="button" aria-label={`View photos of ${article.name}${colour ? ` in ${colour.name}` : ""}`} onClick={() => { setViewerIndex(0); setViewer(true); }} className="block w-full focus-ring">
-            <SmartImage photo={photos[0]} sizes="(min-width: 1440px) 25vw, (min-width: 768px) 33vw, 50vw" priority={priority} />
+          <button
+            type="button"
+            onClick={() => { setViewerIndex(0); setViewer(true); }}
+            aria-label={`Quick view ${article.name}${colour ? ` in ${colour.name}` : ""}`}
+            className="absolute bottom-2 right-2 inline-flex size-control-sm items-center justify-center rounded-full bg-surface text-fg shadow-1 hover:bg-surface-2 focus-ring"
+          >
+            <Maximize2 aria-hidden="true" className="size-icon-sm" />
           </button>
-        ) : (
-          <div role="img" aria-label={`${article.name}: photo to be added`} className="flex aspect-4/5 w-full flex-col items-center justify-center gap-2 bg-surface-2 text-fg-muted">
-            <Shirt aria-hidden="true" className="size-icon-lg" />
-            <span className="type-caption">Photo to be added</span>
-          </div>
-        )}
+        ) : null}
         <button
           type="button"
           onClick={toggle}
@@ -114,8 +124,8 @@ export function ProductCard({ article, contact, priority = false }: { article: P
           <span className="type-small text-fg-muted">Min. {article.moq} pcs</span>
         </div>
         <div className="mt-auto flex flex-col gap-2 pt-1">
-          <Button fullWidth onClick={() => setRequest(true)}>Request price</Button>
-          <Button fullWidth variant="secondary" icon={<Sparkles aria-hidden="true" className="size-icon-sm" />} onClick={() => openChat(article.code)}>Inquire with AI</Button>
+          <Button size="sm" fullWidth onClick={() => setRequest(true)}>Request price</Button>
+          <Button size="sm" fullWidth variant="secondary" icon={<Sparkles aria-hidden="true" className="size-icon-sm" />} onClick={() => openChat(article.code)}>Inquire with AI</Button>
         </div>
       </div>
       {viewer ? <ImageViewer photos={photos} open index={viewerIndex} onIndexChange={setViewerIndex} onClose={() => setViewer(false)} /> : null}

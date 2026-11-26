@@ -98,6 +98,17 @@ test("Won creates a buyer who appears in the directory; a stale change is refuse
   await drawer.getByLabel("Payment terms (days)").fill("30");
   await drawer.getByRole("button", { name: "Save buyer" }).click();
   await expect.poll(async () => (await sql<{ payment_terms_days: number }>(`select payment_terms_days from contacts where phone = '${PHONE}'`))[0].payment_terms_days).toBe(30);
+
+  // Filter buyers by search & tier, then verify one-click Clear filters restores the full directory.
+  await page.getByLabel("Search buyers").fill("zzzz-no-buyer");
+  await page.getByRole("button", { name: /VIP Wholesaler/ }).click();
+  await expect(page).toHaveURL(/tier=vip_wholesaler/);
+  await expect(page.getByText("No buyer matches")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/admin\/crm\/buyers$/);
+  await expect(page.getByLabel("Search buyers")).toHaveValue("");
+  await expect(page.getByRole("button", { name: /All \(/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("table").getByRole("link", { name: "Board Buyer" })).toBeVisible();
 });
 
 test("a stale move is refused instead of overwriting someone else's change", async ({ page }) => {

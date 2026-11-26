@@ -336,17 +336,17 @@ export function BuyerImportModal({
                     Or click to browse from your computer
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2">
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 type-caption font-mono text-fg-muted">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                  <span className="rounded-md bg-surface-2 px-2 py-1 type-caption font-mono text-fg-muted">
                     .xlsx
                   </span>
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 type-caption font-mono text-fg-muted">
+                  <span className="rounded-md bg-surface-2 px-2 py-1 type-caption font-mono text-fg-muted">
                     .csv
                   </span>
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 type-caption font-mono text-fg-muted">
+                  <span className="rounded-md bg-surface-2 px-2 py-1 type-caption font-mono text-fg-muted">
                     .tsv
                   </span>
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 type-caption font-mono text-fg-muted">
+                  <span className="rounded-md bg-surface-2 px-2 py-1 type-caption font-mono text-fg-muted">
                     .txt
                   </span>
                 </div>

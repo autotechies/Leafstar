@@ -18,12 +18,12 @@ async function openAddStock(page: Page, tab?: string) {
   if (tab) await page.getByRole("tab", { name: tab }).click();
 }
 
-async function fillArticleStep(page: Page, opts: { code?: string; name: string }) {
+async function fillArticleStep(page: Page, opts: { code?: string; name: string; brand?: string }) {
+  await page.getByLabel("Brand").selectOption({ label: opts.brand ?? "Leaf Star (LS)" });
   await page.getByLabel("Type").selectOption("Shirt");
   if (opts.code) await page.getByLabel("Article code").fill(opts.code);
   else await page.getByRole("button", { name: "Auto" }).click();
   await page.getByLabel("Article name").fill(opts.name);
-  await page.getByLabel("Brand").selectOption({ label: "Leaf Star" });
 }
 
 test.beforeAll(async () => {
@@ -53,7 +53,7 @@ test("creates a new article with colours and stock, then undoes it within 15 sec
   await page.getByRole("button", { name: "Next" }).click();
 
   // Cannot be published without a photo.
-  await expect(page.getByRole("switch", { name: "Show on the website now" })).toBeDisabled();
+  await expect(page.getByRole("switch", { name: "Show on website" })).toBeDisabled();
   await page.getByRole("button", { name: "Save article" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${code} saved` })).toBeVisible();
 

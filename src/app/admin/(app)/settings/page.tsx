@@ -30,7 +30,7 @@ async function SettingsContent() {
       <Section id="business" title="Business details" description="Name, phone, WhatsApp, email, address and Instagram appear on the website. GSTIN does not.">
         <BusinessDetailsForm key={settings.updated_at} settings={settings} />
       </Section>
-      <Section id="brands" title="Brands" description="Turn off &quot;Show on website&quot; for labels that must stay private. Their articles then never appear publicly.">
+      <Section id="brands" title="Brands" description="Master lock for each brand. Turn off &quot;Public brand&quot; for private labels so none of their products ever appear on the website.">
         <BrandsManager brands={data.brands} />
       </Section>
       <Section id="faq" title="FAQ and policies" description="Your answers to buyers' common questions. The chatbot uses only these for policies and never makes one up.">

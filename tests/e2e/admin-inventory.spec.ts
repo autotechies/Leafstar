@@ -24,7 +24,7 @@ async function seed(page: import("@playwright/test").Page) {
   await page.getByLabel("Type").selectOption("Shirt");
   await page.getByLabel("Article code").fill(CODE);
   await page.getByLabel("Article name").fill("Inventory Shirt");
-  await page.getByLabel("Brand").selectOption({ label: "Leaf Star" });
+  await page.getByLabel("Brand").selectOption({ label: "Leaf Star (LS)" });
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Navy", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
@@ -39,8 +39,20 @@ test("lists the article and the out-of-stock filter works", async ({ page }) => 
   await seed(page);
   await page.goto("admin/inventory", { waitUntil: "networkidle" });
   await expect(page.getByText(CODE).first()).toBeVisible();
+
+  // Filtering above the table exposes Clear filters and syncs URL params.
+  await page.getByLabel("Search").fill(CODE);
+  await expect(page).toHaveURL(new RegExp(`q=${CODE}`));
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/admin\/inventory$/);
+  await expect(page.getByLabel("Search")).toHaveValue("");
+
+  // Deep-linked ?stock=out resets cleanly back to /admin/inventory on one click.
   await page.goto("admin/inventory?stock=out", { waitUntil: "networkidle" });
   await expect(page.getByText(CODE)).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/admin\/inventory$/);
+  await expect(page.getByText(CODE).first()).toBeVisible();
 });
 
 test("a correction needs a reason, cannot go below zero, and can be undone once", async ({ page }) => {

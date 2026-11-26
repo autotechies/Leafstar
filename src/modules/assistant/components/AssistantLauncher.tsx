@@ -101,7 +101,7 @@ export function AssistantLauncher({ newCount }: { newCount: number }) {
       >
         <Sparkles aria-hidden="true" className="size-icon" />
         {count > 0 ? (
-          <span aria-hidden="true" className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 type-caption font-bold text-on-danger tabular">{count > 99 ? "99+" : count}</span>
+          <span aria-hidden="true" className="absolute -right-1 -top-1 inline-flex min-w-chip items-center justify-center rounded-full bg-danger px-1 type-caption font-bold text-on-danger tabular">{count > 99 ? "99+" : count}</span>
         ) : null}
       </button>
 

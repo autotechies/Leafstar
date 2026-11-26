@@ -10,14 +10,48 @@ import type { NextConfig } from "next";
 const isPreviewExport = process.env.LS_PREVIEW_EXPORT === "1";
 const basePath = process.env.LS_BASE_PATH || undefined;
 
+const isDev = process.env.NODE_ENV === "development";
+
 const nextConfig: NextConfig = {
   // Partial prerendering needs a server, so the static preview turns it off.
   cacheComponents: !isPreviewExport,
   partialPrefetching: !isPreviewExport,
   poweredByHeader: false,
   devIndicators: false,
+  // Allow mobile/tunnel testing (ngrok, cloudflare, LAN) against `next dev` without blocking /_next/* assets.
+  ...(isDev
+    ? {
+        allowedDevOrigins: [
+          "*.ngrok-free.app",
+          "*.ngrok-free.dev",
+          "*.ngrok.io",
+          "*.ngrok.app",
+          "*.trycloudflare.com",
+          "*.loca.lt",
+          "127.0.0.1",
+        ],
+      }
+    : {}),
   // The Excel stock import sends a file (up to 5 MB) to a Server Action.
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "6mb",
+      ...(isDev
+        ? {
+            allowedOrigins: [
+              "localhost:3000",
+              "127.0.0.1:3000",
+              "*.ngrok-free.app",
+              "*.ngrok-free.dev",
+              "*.ngrok.io",
+              "*.ngrok.app",
+              "*.trycloudflare.com",
+              "*.loca.lt",
+            ],
+          }
+        : {}),
+    },
+  },
   env: {
     // Lets browser code build correct addresses for files in /public, and know it is the server-less preview.
     NEXT_PUBLIC_BASE_PATH: isPreviewExport ? (basePath ?? "") : "",

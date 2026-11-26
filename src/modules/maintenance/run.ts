@@ -19,7 +19,9 @@ async function removeOrphanPhotos(admin: Admin): Promise<string> {
   const { data: folders, error } = await admin.rpc("orphan_image_folders", { older_than: "1 day" });
   if (error) throw error;
   if (!folders?.length) return "none";
-  const paths = folders.flatMap((f) => ["thumb.webp", "medium.webp", "large.webp"].map((n) => `${f}/${n}`));
+  const paths = folders.flatMap((f) =>
+    ["thumb.webp", "medium.webp", "large.webp", "video.mp4", "video.webm", "video.mov"].map((n) => `${f}/${n}`),
+  );
   const removed = await admin.storage.from(IMAGE_BUCKET).remove(paths);
   if (removed.error) throw removed.error;
   const { data: forgotten, error: forgetError } = await admin.rpc("forget_image_folders", { folders });

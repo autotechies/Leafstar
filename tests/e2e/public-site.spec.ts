@@ -36,10 +36,24 @@ test("the catalog shows the article with colours, no price and no exact stock", 
 
 test("filters narrow the list and can be cleared", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("catalog", { waitUntil: "networkidle" });
+  await page.goto("catalog?garment=Shirt", { waitUntil: "networkidle" });
+  await expect(page.getByRole("article").filter({ hasText: CODE })).toBeVisible();
+
+  // Changing search or sort exposes the always-accessible Reset button and syncs the URL.
+  await page.getByLabel("Sort by").selectOption("name");
+  await expect(page).toHaveURL(/garment=Shirt/);
+  await expect(page).toHaveURL(/sort=name/);
+
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(page.getByLabel("Sort by")).toHaveValue("newest");
+  await expect(page.getByRole("article").filter({ hasText: CODE })).toBeVisible();
+
   await page.getByLabel("Search articles").fill("zzzz-no-such");
   await expect(page.getByText("No articles match")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(page.getByLabel("Search articles")).toHaveValue("");
   await expect(page.getByRole("article").filter({ hasText: CODE })).toBeVisible();
 });
 

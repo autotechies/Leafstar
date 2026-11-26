@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff, Play } from "lucide-react";
 import { cx } from "@/lib/cx";
 import type { Photo } from "../types";
 
@@ -9,6 +9,7 @@ import type { Photo } from "../types";
   How every photo is shown (AGENTS.md §4): space is reserved from the stored width and height (nothing jumps),
   a tiny blurred copy appears instantly, and the real photo fades in when it has loaded.
   The browser picks thumb / medium / large from `sizes`, so a list never downloads the large master.
+  If the item is a video, a subtle badge indicates it is streamable/playable.
 */
 
 export interface SmartImageProps {
@@ -22,9 +23,10 @@ export interface SmartImageProps {
   /** Fixed frame shape for fit="cover"; the 4:5 portrait is the catalog standard. */
   frame?: "portrait" | "square";
   className?: string;
+  showVideoBadge?: boolean;
 }
 
-export function SmartImage({ photo, sizes, priority = false, fit = "cover", frame = "portrait", className }: SmartImageProps) {
+export function SmartImage({ photo, sizes, priority = false, fit = "cover", frame = "portrait", className, showVideoBadge = true }: SmartImageProps) {
   // Remember WHICH address loaded or failed, so changing the photo starts fresh without any effect.
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -75,6 +77,12 @@ export function SmartImage({ photo, sizes, priority = false, fit = "cover", fram
           )}
         />
       )}
+      {photo.videoUrl && showVideoBadge ? (
+        <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-chrome px-2 py-1 type-caption font-semibold text-chrome-fg shadow-1">
+          <Play aria-hidden="true" className="size-icon-sm fill-current text-gold" />
+          <span>Video</span>
+        </span>
+      ) : null}
     </div>
   );
 }

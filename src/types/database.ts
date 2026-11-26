@@ -97,6 +97,7 @@ export type Database = {
           sort_order: number;
           thumb_url: string;
           url: string;
+          video_url?: string | null;
           width: number | null;
         };
         ComputedFields: never;
@@ -111,6 +112,7 @@ export type Database = {
           sort_order?: number;
           thumb_url: string;
           url: string;
+          video_url?: string | null;
           width?: number | null;
         };
         Update: {
@@ -124,6 +126,7 @@ export type Database = {
           sort_order?: number;
           thumb_url?: string;
           url?: string;
+          video_url?: string | null;
           width?: number | null;
         };
         Relationships: [
@@ -476,6 +479,7 @@ export type Database = {
       };
       brands: {
         Row: {
+          code: string;
           created_at: string;
           id: string;
           is_public: boolean;
@@ -484,6 +488,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          code?: string;
           created_at?: string;
           id?: string;
           is_public?: boolean;
@@ -491,6 +496,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          code?: string;
           created_at?: string;
           id?: string;
           is_public?: boolean;
@@ -498,6 +504,33 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      brand_uid_counters: {
+        Row: {
+          brand_id: string;
+          garment_type: string;
+          last_number: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          brand_id: string;
+          garment_type: string;
+          last_number?: number;
+        };
+        Update: {
+          brand_id?: string;
+          garment_type?: string;
+          last_number?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "brand_uid_counters_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       business_settings: {
         Row: {
@@ -1646,7 +1679,7 @@ export type Database = {
       forget_image_folders: { Args: { folders: string[] }; Returns: number };
       import_stock: { Args: { p: Json }; Returns: string };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
-      next_article_code: { Args: { p_type: string }; Returns: string };
+      next_article_code: { Args: { p_brand_id?: string | null; p_type: string }; Returns: string };
       orphan_image_folders: { Args: { older_than?: string }; Returns: string[] };
       purge_rate_limits: { Args: Record<PropertyKey, never>; Returns: number };
       rate_limit_allow: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };

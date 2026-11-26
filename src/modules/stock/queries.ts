@@ -22,7 +22,7 @@ export interface ExistingArticle {
   colours: ExistingColour[];
 }
 export interface AddStockData {
-  brands: Array<{ id: string; name: string }>;
+  brands: Array<{ id: string; code: string; name: string; isPublic: boolean }>;
   articles: ExistingArticle[];
 }
 
@@ -31,7 +31,7 @@ export async function loadAddStock(): Promise<AddStockData> {
   await requireStaff(undefined, "/admin/stock/add");
   const supabase = await supabaseServer();
   const [brands, articles] = await Promise.all([
-    supabase.from("brands").select("id, name").order("name"),
+    supabase.from("brands").select("id, code, name, is_public").order("name"),
     supabase
       .from("articles")
       .select("id, code, name, garment, article_colors(id, name, hex, sort_order, variants(id, sku, size, size_order, stock, is_active))")
@@ -42,7 +42,7 @@ export async function loadAddStock(): Promise<AddStockData> {
   if (articles.error) throw new Error(`Articles could not be loaded: ${articles.error.message}`);
 
   return {
-    brands: brands.data,
+    brands: brands.data.map((b) => ({ id: b.id, code: b.code, name: b.name, isPublic: b.is_public })),
     articles: articles.data.map((a) => ({
       id: a.id,
       code: a.code,

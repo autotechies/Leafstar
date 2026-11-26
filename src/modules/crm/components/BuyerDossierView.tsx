@@ -215,9 +215,9 @@ export function BuyerDossierView({ initialDossier }: { initialDossier: BuyerDoss
               {dossier.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 type-caption text-fg-muted"
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-1 type-caption text-fg-muted"
                 >
-                  <Tag aria-hidden="true" className="size-3" />
+                  <Tag aria-hidden="true" className="size-icon-sm" />
                   {tag}
                 </span>
               ))}
@@ -473,7 +473,7 @@ export function BuyerDossierView({ initialDossier }: { initialDossier: BuyerDoss
                         {a.variants.map((v) => (
                           <span
                             key={v.sku}
-                            className="rounded-sm bg-surface-2 px-1.5 py-0.5 type-caption tabular text-fg-muted"
+                            className="rounded-sm bg-surface-2 px-2 py-1 type-caption tabular text-fg-muted"
                           >
                             {v.color} ({v.size}): {v.qty}
                           </span>

@@ -1,4 +1,4 @@
-/** One processed photo, as stored in article_images and returned by /api/images/process. */
+/** One processed photo or video, as stored in article_images and returned by /api/images/process. */
 export interface Photo {
   /** Stable key for React lists. */
   id: string;
@@ -10,4 +10,6 @@ export interface Photo {
   width: number;
   height: number;
   alt: string;
+  /** If present, this media item is a video streamable from this URL. */
+  videoUrl?: string | null;
 }

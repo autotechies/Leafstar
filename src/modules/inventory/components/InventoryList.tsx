@@ -1,29 +1,73 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Shirt } from "lucide-react";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ClearFiltersButton } from "@/components/ui/ClearFiltersButton";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/Feedback";
 import { Select, TextInput } from "@/components/ui/Field";
 import { formatNumber } from "@/lib/numbers";
+import { buildFilterUrl, replaceBrowserUrl, sanitizeSearchQuery } from "@/lib/url-filters";
 import { ImageViewer } from "@/modules/images/components/LazyImageViewer";
 import { SmartImage } from "@/modules/images/components/SmartImage";
 import type { Photo } from "@/modules/images/types";
-import { buttonClasses } from "@/components/ui/Button";
 import type { InvArticle } from "../queries";
-import { applyFilters, visibilityLabel, visibilityOf, type InventoryFilters } from "../status";
+import {
+  applyFilters,
+  defaultFilters,
+  filtersFromParams,
+  hasActiveInventoryFilters,
+  inventoryFiltersToEntries,
+  visibilityLabel,
+  visibilityOf,
+  type InventoryFilters,
+} from "../status";
 
 /* Inventory list: filters, table on desktop and cards on phones. Thumbnails open the shared photo viewer. */
 
 export function InventoryList({ articles, brands, initial }: { articles: InvArticle[]; brands: Array<{ id: string; name: string }>; initial: InventoryFilters }) {
+  const pathname = usePathname();
   const [f, setF] = useState(initial);
+  const initialKey = JSON.stringify(initial);
+  const [prevInitialKey, setPrevInitialKey] = useState(initialKey);
+  if (prevInitialKey !== initialKey) {
+    setPrevInitialKey(initialKey);
+    setF(initial);
+  }
   const [viewer, setViewer] = useState<{ photos: Photo[]; index: number } | null>(null);
+  const brandIds = useMemo(() => new Set(brands.map((b) => b.id)), [brands]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setF(filtersFromParams(new URLSearchParams(window.location.search), brandIds));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [brandIds]);
+
+  const updateFilters = (next: InventoryFilters) => {
+    setF(next);
+    replaceBrowserUrl(buildFilterUrl(pathname, inventoryFiltersToEntries(next)));
+  };
+
+  const set = (change: Partial<InventoryFilters>) => {
+    const next: InventoryFilters = {
+      ...f,
+      ...change,
+      q: change.q !== undefined ? sanitizeSearchQuery(change.q) : f.q,
+    };
+    updateFilters(next);
+  };
+
+  const resetAll = () => updateFilters(defaultFilters);
+
   const shown = useMemo(() => applyFilters(articles, f), [articles, f]);
-  const set = (change: Partial<InventoryFilters>) => setF((cur) => ({ ...cur, ...change }));
-  const filtered = Object.values(f).some(Boolean);
+  const filtered = hasActiveInventoryFilters(f);
 
   const columns: Column<InvArticle>[] = [
     {
@@ -94,9 +138,12 @@ export function InventoryList({ articles, brands, initial }: { articles: InvArti
           options={[{ value: "", label: "Any" }, { value: "in", label: "In stock" }, { value: "low", label: "Has low sizes" }, { value: "some-out", label: "Has sold-out sizes" }, { value: "out", label: "Out of stock" }]}
         />
       </Card>
-      <p className="type-small text-fg-muted" role="status">
-        Showing {shown.length} of {articles.length} article{articles.length === 1 ? "" : "s"}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="type-small text-fg-muted" role="status">
+          Showing {shown.length} of {articles.length} article{articles.length === 1 ? "" : "s"}
+        </p>
+        <ClearFiltersButton active={filtered && shown.length > 0} onClick={resetAll} />
+      </div>
       <DataTable
         caption="Articles"
         columns={columns}
@@ -107,7 +154,7 @@ export function InventoryList({ articles, brands, initial }: { articles: InvArti
             icon={Shirt}
             title={articles.length === 0 ? "No articles yet" : "Nothing matches these filters"}
             description={articles.length === 0 ? "Add your first article, or import your Excel stock file." : "Try clearing a filter."}
-            action={articles.length === 0 ? <Link href="/admin/stock/add" className={buttonClasses()}>Add stock</Link> : filtered ? <button type="button" className={buttonClasses({ variant: "secondary" })} onClick={() => setF({ q: "", garment: "", brand: "", visibility: "", stock: "" })}>Clear filters</button> : undefined}
+            action={articles.length === 0 ? <Link href="/admin/stock/add" className={buttonClasses()}>Add stock</Link> : <ClearFiltersButton active={filtered} variant="secondary" onClick={resetAll} />}
           />
         }
       />

@@ -71,7 +71,7 @@ export function Button({
       aria-busy={loading || undefined}
       {...rest}
     >
-      {loading ? <Spinner label="Working" /> : icon}
+      {loading ? <Spinner label="Working" /> : (icon ?? (iconOnly ? children : null))}
       {iconOnly ? null : children}
     </button>
   );
